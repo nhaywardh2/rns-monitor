@@ -12,6 +12,34 @@ import app
 # (headline, expected_category)
 CASES = [
 
+    # ── Screenshot 23 Nov 2026: all of these showed as Other ─────────────────────
+    ("Gearing Announcement", "Admin"),
+    ("IrishForm38.5BIRISHRESIDENTIALPROPERTIESREITPLC", "Dealing Disclosure"),
+    ("Rule 38.5_A - DCC Energy plc", "Dealing Disclosure"),
+    ("Disclosure Table", "Dealing Disclosure"),
+    ("Transactions in Own Shares", "Buyback"),        # plural in the middle of the rule
+    ("Purchase of Own Shares", "Buyback"),
+    ("Grant of Restricted Shares and Options", "Admin"),
+    ("Redemption of ZDP Shares", "Admin"),
+    ("Authority to Issue Shares and Block Admission", "Admin"),
+    ("Exercise of Share Warrants", "Admin"),
+    ("Elopak ASA: Mandatory notification of trade - settlement of PSUs", "Director Dealing"),
+    ("Major shareholder announcement: Lind Invest flags above 10% ownership in Better Collective", "Shareholding"),
+    ("Shareholding in AB Dynamics plc", "Shareholding"),
+    ("Third-Party Data Incident", "Company Update"),
+    ("Requisition of General Meeting by Prima Energy", "Company Update"),
+    ("Improved economics published in the updated PFS", "Company Update"),
+    ("Hui10 expansion into Yunnan Province", "Company Update"),
+    ("ASA funding of £50k", "Fundraise"),
+    ("Capital Access Window - ATC Music Group Plc", "Fundraise"),
+    ("EIFO Drawdown", "Fundraise"),
+    ("Follow-on Equity Purchase in ATC Insurance", "M&A"),
+    ("European Commission Announcement", "Regulatory"),
+    ("BHP Copper South Australia Site Tour", "Investor Event"),
+    # Collisions the new rules must not cause
+    ("Expansion of Share Buyback Programme", "Buyback"),
+    ("Platform 8.5 launch", "Other"),
+
     # ── Plurals (22 Nov 2026: Alumasc "Board Changes" fell to Other) ─────────────
     ("Board Changes", "Board Change"),
     ("Board Appointments", "Board Change"),
@@ -195,6 +223,7 @@ MUST_BE_VISIBLE = [
     "AGM Statement", "Posting of Circular", "Compulsory Acquisition",
     "Monthly Report", "Portfolio Update", "AVIATION TO PRESENT AT WOLFE RESEARCH CONFERENCE",
     "Business Plan Implementation Update",
+    "Third-Party Data Incident", "Requisition of General Meeting by Prima Energy",
     "Scheme Document",
     "Statement regarding Possible Offer",
     "Increase in Price for the Recommended Acquisition",

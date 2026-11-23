@@ -853,23 +853,30 @@ def make_dedup_key(ticker, company, headline, url=None):
 # where the keyword edge is alphanumeric, so entries like "re:" still work.
 _KW_PATTERNS: dict[str, re.Pattern] = {}
 
+_FUNCTION_WORDS = {"of", "in", "on", "the", "to", "for", "and", "by", "at", "re", "a", "an", "with", "from", "own", "our"}
+
 def _kw(text: str, keyword: str) -> bool:
     pat = _KW_PATTERNS.get(keyword)
     if pat is None:
         stem = keyword.endswith("*")
-        core = re.escape(keyword[:-1] if stem else keyword)
+        body = keyword[:-1] if stem else keyword
+        # Every content word may also be plural: "board change" must catch "Board Changes",
+        # and "transaction in own shares" must catch "Transactions in Own Shares", where the
+        # plural is in the middle. Short function words are left exact.
+        words = body.split(" ")
+        parts = []
+        for i, w in enumerate(words):
+            esc = re.escape(w)
+            last_word = i == len(words) - 1
+            if w and w[-1].isalpha() and w not in _FUNCTION_WORDS and not (stem and last_word):
+                esc += r'(?:e?s)?'
+            parts.append(esc)
+        core = r'\ '.join(parts)
         prefix = r'\b' if keyword[0].isalnum() else ''
         if stem:
             suffix = r'\w*'
         else:
-            last = keyword[-1]
-            # A keyword ending in a letter also matches its plural: "board change" must catch
-            # "Board Changes", "appointment" must catch "Board Appointments". Without this,
-            # plural headlines fell through to Other (or to the wrong category).
-            if last.isalpha():
-                suffix = r'(?:e?s)?\b'
-            else:
-                suffix = r'\b' if last.isalnum() else ''
+            suffix = r'\b' if body[-1].isalnum() else ''
         pat = re.compile(prefix + core + suffix)
         _KW_PATTERNS[keyword] = pat
     return bool(pat.search(text))
@@ -932,7 +939,11 @@ _DEALING_DISCLOSURE_RES = [
     re.compile(r'(?<![\d.])(?:8\.[35]|38\.5)\s*\(?[ab]\)?\s*_'),
     re.compile(r'\bept\s*/\s*(?:ri|non-ri)\b|\(ept\b|\bept ri\b|\bept non-ri\b'),
     re.compile(r'\b(?:rule|panel)\s*(?:8|38)\.\d\b'),
-    re.compile(r'opening position disclosure|dealing disclosure|disclosure under rule 8'),
+    re.compile(r'opening position disclosure|dealing disclosure|disclosure under rule 8|^disclosure table$'),
+    # "Rule 38.5_A - DCC Energy plc", and squashed forms such as
+    # "IrishForm38.5BIRISHRESIDENTIALPROPERTIESREITPLC" where no word boundary exists.
+    re.compile(r'\brule\s*(?:8|38)\.\d(?:_|[ab]\b)'),
+    re.compile(r'(?:^|[^a-z]|irish)form\s*(?:8|38)\.\d'),
 ]
 
 def regulatory_label(source_cell):
@@ -1007,6 +1018,7 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "sale of business", "sale of subsidiary", "sale of the group", "sale of the company",
         "sale of division", "proposed sale", "conditional sale", "sale and purchase agreement",
         "reverse takeover", "takeover offer", "takeover", "compulsory acquisition",
+        "equity purchase", "follow-on investment", "stake in", "increased stake",
     ]):
         return "M&A"
     # Listing status and advisers. Several of these used to sit in Admin, which is hidden by
@@ -1081,7 +1093,7 @@ def categorise(headline, source_feed="RNS", regulatory=None):
     # Investor events: presentations, conferences, capital markets days. Relevant to IR work;
     # they used to be filed under Company Update or, worded differently, fell to Other.
     if _any_kw(h, [
-        "investor presentation", "presentation via", "investor meet", "investor day",
+        "investor presentation", "presentation via", "investor meet", "investor day", "site tour",
         "investor event", "capital markets day", "capital markets event", "cmd",
         "analyst presentation", "analyst day", "site visit", "webinar", "roadshow",
         "fireside chat", "live q&a", "to present", "present at", "presenting at",
@@ -1090,6 +1102,11 @@ def categorise(headline, source_feed="RNS", regulatory=None):
     # Company Update — broader operational and strategic update phrasings.
     # Includes CMD / investor-event headlines: material for IR work and previously
     # falling through to Other, where hiding Other hid them.
+    # Buyback — checked before Company Update so "Expansion of Share Buyback Programme" isn't
+    # taken by 'expansion', and before Contract so "Renewal of Buyback Programme" doesn't
+    # mis-tag as Contract via 'renewal', and before Fundraise so capital returns
+    # aren't lumped with raises
+    if _any_kw(h, ["buyback", "buy-back", "buy back", "share purchase", "share repurchase", "repurchase of shares", "transaction in own shares", "purchase of own shares", "own share purchase", "own shares"]): return "Buyback"
     if _any_kw(h, [
         "company update", "operational update", "business update", "operational performance",
         "strategic update", "strategic review", "strategy update", "strategy",
@@ -1101,12 +1118,12 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "response to press", "response to media", "response to speculation",
         "business plan", "implementation update", "share consolidation", "capital reorganisation",
         "financial position",
+        # Operational news with no other home: incidents, studies, expansion, requisitions.
+        "incident", "cyber", "data breach", "security breach", "outage", "requisition",
+        "expansion", "investment in", "feasibility study", "pfs", "dfs", "scoping study",
+        "drilling", "drill results", "assay", "mineral resource", "resource estimate",
         "stock split", "circular", "change of domicile",
     ]): return "Company Update"
-    # Buyback — checked before Contract so "Renewal of Buyback Programme" doesn't
-    # mis-tag as Contract via 'renewal', and before Fundraise so capital returns
-    # aren't lumped with raises
-    if _any_kw(h, ["buyback", "buy-back", "buy back", "share purchase", "share repurchase", "repurchase of shares", "transaction in own shares"]): return "Buyback"
     # Contract — broadened. Word boundaries stop 'deal' matching "Dealings by PDMR".
     if _any_kw(h, [
         "contract", "partnership", "agreement", "collaboration",
@@ -1115,7 +1132,8 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "memorandum of understanding", "mou", "letter of intent", "loi",
     ]): return "Contract"
     # Fundraise — runs before M&A so 'open offer' / 'primary bid' phrasing doesn't mis-tag as M&A
-    if _any_kw(h, ["placing", "rights issue", "fundrais*", "share issue", "capital raise", "open offer", "subscription agreement", "retail offer", "primary bid", "bookbuild", "equity raise", "intention to float", "ipo", "offering", "offer for subscription",
+    if _any_kw(h, ["placing", "rights issue", "fundrais*", "share issue", "capital raise", "open offer", "subscription agreement", "retail offer", "primary bid", "bookbuild", "equity raise", "intention to float", "ipo", "offering", "offer for subscription", "funding", "capital access",
+                   "drawdown", "loan facility", "debt facility", "financing", "convertible bond", "bond issue",
                    "share subscription", "subscription", "prospectus", "fundraising"]): return "Fundraise"
     # M&A
     if _any_kw(h, [
@@ -1136,11 +1154,16 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "directorate change", "directorate",
     ]): return "Board Change"
     # Shareholding
-    if _any_kw(h, ["holding(s) in company", "holdings in company", "tr-1", "notification of major", "major shareholding", "significant shareholding"]): return "Shareholding"
+    if _any_kw(h, ["holding(s) in company", "holdings in company", "tr-1", "notification of major", "major shareholding", "significant shareholding",
+                   "shareholding in", "major shareholder", "flags above", "flags below"]): return "Shareholding"
     # Director Dealing
-    if _any_kw(h, ["director", "directors", "pdmr", "person discharging", "directors' dealings", "director/pdmr"]): return "Director Dealing"
+    if _any_kw(h, ["director", "directors", "pdmr", "person discharging", "directors' dealings", "director/pdmr",
+                   # Nordic issuers' wording for the same disclosure
+                   "mandatory notification of trade", "notification of trade", "managers' transactions"]): return "Director Dealing"
     # Regulatory
-    if _any_kw(h, ["regulatory", "fca", "compliance", "sanction", "investigation", "enforcement"]): return "Regulatory"
+    if _any_kw(h, ["regulatory", "fca", "compliance", "sanction", "investigation", "enforcement",
+                   "european commission", "competition and markets", "cma", "antitrust", "ofcom", "ofgem", "ofwat",
+                   "litigation", "legal proceedings", "court ruling", "judgment"]): return "Regulatory"
     # Dividend
     if _any_kw(h, ["dividend", "distribution"]): return "Dividend"
     # Admin: strictly routine paperwork, hidden by default. Anything that can be news
@@ -1167,6 +1190,9 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "director declaration", "directors' declaration", "company secretary",
         "change of registered office", "registered office", "legal entity identifier",
         "net asset value", "net asset values", "daily nav", "nav",
+        # Investment-trust and capital housekeeping
+        "gearing", "redemption", "zdp", "authority to issue", "block admission",
+        "share warrants", "warrant exercise", "restricted shares", "share awards", "psu", "rsu",
         "agm", "egm", "annual general meeting", "extraordinary general meeting",
     ]): return "Admin"
     # Plain "update" / "statement" headlines are the company telling the market something.

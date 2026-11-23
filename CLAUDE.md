@@ -64,8 +64,11 @@ documented at the top of `app.py`. `requirements.txt` must include `psycopg[bina
   applies to the whole day's cache on the next refresh.
 - **Adding a default-hidden category:** the frontend hides it once for users with saved
   settings (`seenDefaults`) without re-hiding anything they chose to show.
-- **Keywords match their plurals** (`_kw`): "board change" catches "Board Changes". This was
-  missing until November 2026 and sent plural headlines to Other.
+- **Every word of a keyword may be plural** (`_kw`): "board change" catches "Board Changes" and
+  "transaction in own shares" catches "Transactions in Own Shares". Short function words
+  (`_FUNCTION_WORDS`) stay exact. This was missing until November 2026 and sent plural
+  headlines to Other. When "Other" fills up with something routine, add a rule and a
+  `CASES` entry rather than widening an existing keyword.
 - **Announcements can carry several tags** (`categorise_with_tags`). Multi-part headlines are
   categorised clause by clause; the most important category (`TAG_IMPORTANCE`) is the main
   tag and the others become extra tags (only those in `EXTRA_TAG_CATEGORIES`). The frontend
