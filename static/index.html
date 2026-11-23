@@ -257,7 +257,9 @@
        contents overflowed the card on narrow screens and .main's overflow-x:hidden silently
        clipped the right-hand end (category chip, read toggle, chevron). The tags now wrap onto a
        second line while the controls stay pinned top-right. */
-    .row-meta { display:flex; align-items:flex-start; gap:8px; margin-bottom:3px; font-size:10px; flex-wrap:wrap; }
+    /* The tags wrap within their own cluster; the read dot and expand arrow stay pinned to
+       the top right. (Letting the whole line wrap pushed them onto a line of their own.) */
+    .row-meta { display:flex; align-items:flex-start; gap:8px; margin-bottom:3px; font-size:10px; flex-wrap:nowrap; }
     .row-meta-tags { display:flex; align-items:center; flex-wrap:wrap; gap:8px; row-gap:4px; flex:1 1 auto; min-width:0; }
     /* Wide screens: keep the tags to one line so the read toggle and arrow never drop to a
        second line and make one card in a row deeper than the rest. Phones keep wrapping. */
@@ -274,6 +276,8 @@
     .row-tag.tier-core { background:rgba(240,192,64,0.12); color:var(--core); }
     .row-tag.row-day { background:rgba(148,163,184,0.16); color:var(--text-secondary); letter-spacing:0.06em; }
     .row-tag.tier-ra { background:rgba(249,115,22,0.12); color:var(--readacross); }
+    /* Extra tags: outlined rather than filled, so the main category still reads first. */
+    .row-category.extra { background:transparent !important; border:1px solid; padding:0 5px; opacity:0.85; }
     .row-category { font-family:var(--font-mono); font-size:9px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; padding:1px 6px; flex-shrink:1; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .row-source { font-family:var(--font-mono); font-size:9px; color:var(--text-muted); border:1px solid var(--border); padding:0 4px; flex-shrink:0; }
     .row-spacer { flex:1; }
@@ -1274,7 +1278,18 @@ function AnnouncementCard({
       color: catColor.color,
       background: catColor.bg
     }
-  }, ann.category), ann.source_feed && ann.source_feed !== "RNS" && /*#__PURE__*/React.createElement("span", {
+  }, ann.category), (ann.tags || []).map(t => {
+    const c = catColorFor(t);
+    return /*#__PURE__*/React.createElement("span", {
+      key: t,
+      className: "row-category extra",
+      style: {
+        color: c.color,
+        borderColor: c.color
+      },
+      title: `Also: ${t}`
+    }, t);
+  }), ann.source_feed && ann.source_feed !== "RNS" && /*#__PURE__*/React.createElement("span", {
     className: "row-source"
   }, ann.source_feed)), /*#__PURE__*/React.createElement("div", {
     className: "row-meta-ctrl"
@@ -2910,6 +2925,9 @@ const OPTION_DEFAULTS = {
   watchlistIgnoresHidden: true
 };
 const ALWAYS_HIDDEN_EVEN_FOR_WATCHLIST = new Set(["Dealing Disclosure", "Buyback"]);
+// Every category an announcement carries: its main one plus any extra tags (a headline
+// such as "Board Changes, Update on Trading and Proposed Equity Raise" has several).
+const annCats = a => [a.category, ...(a && a.tags || [])];
 // The default-hidden list before "Dealing Disclosure" existed. Saved settings from then
 // record the user's choices against this list; anything added to the server's defaults
 // since is new to them and gets hidden once (see the fetch handler).
@@ -3335,7 +3353,9 @@ function App() {
   } = useMemo(() => {
     const cc = {};
     allAnns.forEach(a => {
-      cc[a.category] = (cc[a.category] || 0) + 1;
+      annCats(a).forEach(c => {
+        cc[c] = (cc[c] || 0) + 1;
+      });
     });
     return {
       wlCount: allAnns.filter(a => a.is_watchlist).length,
@@ -3351,14 +3371,21 @@ function App() {
   }, [allAnns, watchlist]);
   const anns = useMemo(() => {
     let out = allAnns;
-    if (!showMining) out = out.filter(a => !a.excluded_sector);
-    if (filter === "watchlist") out = out.filter(a => a.is_watchlist);else if (filter === "core") out = out.filter(a => a.is_watchlist && watchlist[a.ticker]?.tier === "core");else if (filter === "read_across") out = out.filter(a => a.is_watchlist && watchlist[a.ticker]?.tier === "read_across");else if (filter === "sector") out = out.filter(a => a.sector_relevant);
-    if (categoryFilter !== "all") out = out.filter(a => a.category === categoryFilter);
-    if (excludedCats.size > 0) out = out.filter(a => !excludedCats.has(a.category) || opts.watchlistIgnoresHidden && a.is_watchlist && !ALWAYS_HIDDEN_EVEN_FOR_WATCHLIST.has(a.category));
-    if (sourceFilter === "rns") out = out.filter(a => !a.source_feed || a.source_feed === "RNS");else if (sourceFilter === "nonreg") out = out.filter(isNonReg);
-    if (searchText) {
-      const q = searchText.toLowerCase();
-      out = out.filter(a => a.company.toLowerCase().includes(q) || a.headline.toLowerCase().includes(q) || (a.ticker || "").toLowerCase().includes(q));
+    // A search looks across every announcement in the feed: tier, type, source, hidden
+    // types and the mining switch are all set aside while there is search text, so a
+    // filter can't make a search miss what it was looking for. Clearing the search
+    // brings the filters straight back.
+    const q = (searchText || "").trim().toLowerCase();
+    if (q) {
+      out = out.filter(a => (a.company || "").toLowerCase().includes(q) || (a.headline || "").toLowerCase().includes(q) || (a.ticker || "").toLowerCase().includes(q));
+    } else {
+      if (!showMining) out = out.filter(a => !a.excluded_sector);
+      if (filter === "watchlist") out = out.filter(a => a.is_watchlist);else if (filter === "core") out = out.filter(a => a.is_watchlist && watchlist[a.ticker]?.tier === "core");else if (filter === "read_across") out = out.filter(a => a.is_watchlist && watchlist[a.ticker]?.tier === "read_across");else if (filter === "sector") out = out.filter(a => a.sector_relevant);
+      if (categoryFilter !== "all") out = out.filter(a => annCats(a).includes(categoryFilter));
+      // Hidden only when every one of its categories is hidden: an announcement that is a
+      // fundraise (hidden by default) and a CEO change must still show.
+      if (excludedCats.size > 0) out = out.filter(a => annCats(a).some(c => !excludedCats.has(c)) || opts.watchlistIgnoresHidden && a.is_watchlist && !annCats(a).every(c => ALWAYS_HIDDEN_EVEN_FOR_WATCHLIST.has(c)));
+      if (sourceFilter === "rns") out = out.filter(a => !a.source_feed || a.source_feed === "RNS");else if (sourceFilter === "nonreg") out = out.filter(isNonReg);
     }
     if (sortMode === "latest") {
       // Date first, then time, so a Sunday 18:00 release sorts below Monday 07:00.
@@ -3611,11 +3638,15 @@ function App() {
       label: `Type: ${categoryFilter}`,
       onClear: () => setCategoryFilter("all")
     });
-    if (searchText) items.push({
-      key: "q",
-      label: `Search: ${searchText}`,
-      onClear: () => setSearchText("")
-    });
+    if (searchText.trim()) {
+      // While searching, the filters are paused: say so rather than listing them as active.
+      items.push({
+        key: "q",
+        label: `Search: ${searchText.trim()} (all announcements, filters paused)`,
+        onClear: () => setSearchText("")
+      });
+      return items;
+    }
     if (excludedCats.size > 0) items.push({
       key: "hid",
       label: `${excludedCats.size} type${excludedCats.size === 1 ? "" : "s"} hidden`,
