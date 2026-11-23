@@ -181,8 +181,20 @@ def test_weekend_and_bank_holidays():
 
 
 def test_aliases():
-    """I-RES, 28 Sep 2026: filed on Investegate under its Dublin code 0QT8."""
+    """I-RES, 28 Sep 2026: filed on Investegate under its Dublin code 0QT8. I-RES left the
+    client list in November 2026, so it is added for this test only."""
     reset_state()
+    added = "IRES" not in app.WATCHLIST
+    if added:
+        app.WATCHLIST["IRES"] = {"name": "Irish Residential Properties REIT", "sector": "Residential REIT", "tier": "core"}
+    try:
+        _aliases_body()
+    finally:
+        if added:
+            app.WATCHLIST.pop("IRES", None)
+
+
+def _aliases_body():
     url = "/announcement/eqs/irish-residential-properties-reit-p--0qt8/statement-regarding-possible-offer/9792949"
     MOCK.pages[f"{B}/company/0QT8"] = company_page(
         [("28 Sep 2026", "07:00 AM", "EQS", "Statement regarding Possible Offer", url)])
@@ -391,6 +403,20 @@ def test_regulatory_label_and_recategorisation():
     stale_url = app.daily_cache.announcements[key]["url"]
     refreshed = {a.url: a for a in app.apply_live_watchlist(app.daily_cache.get_today())}
     check("cached announcements are recategorised under the current rules", refreshed[stale_url].category != "Other")
+
+
+def test_feed_carries_extra_tags():
+    reset_state()
+    _seed_cache(1)
+    today = app.today_london().strftime("%d/%m/%Y")
+    a = app.Announcement(time="07:00", company="Capita", ticker="CPI",
+                         headline="Notice of Board Changes, Update on Trading, Financial Position and Proposed Equity Raise",
+                         category="Fundraise", url=f"{B}/a/cpi--cpi/x/9887403", date_str=today, source_feed="MFN", is_regulatory=True)
+    app.daily_cache.announcements[app.make_dedup_key(a.ticker, a.company, a.headline, a.url)] = a.model_dump()
+    j = TestClient(app.app).get("/api/rns?include_all=true").json()
+    cpi = next(x for x in j["announcements"] if x["ticker"] == "CPI")
+    check("feed: a multi-part headline gets a main category and extra tags",
+          cpi["category"] == "Trading Update" and cpi["tags"] == ["Board Change", "Fundraise"])
 
 
 def test_version_stamp():

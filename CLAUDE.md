@@ -64,6 +64,13 @@ documented at the top of `app.py`. `requirements.txt` must include `psycopg[bina
   applies to the whole day's cache on the next refresh.
 - **Adding a default-hidden category:** the frontend hides it once for users with saved
   settings (`seenDefaults`) without re-hiding anything they chose to show.
+- **Keywords match their plurals** (`_kw`): "board change" catches "Board Changes". This was
+  missing until November 2026 and sent plural headlines to Other.
+- **Announcements can carry several tags** (`categorise_with_tags`). Multi-part headlines are
+  categorised clause by clause; the most important category (`TAG_IMPORTANCE`) is the main
+  tag and the others become extra tags (only those in `EXTRA_TAG_CATEGORIES`). The frontend
+  hides an announcement only when every one of its tags is hidden, and a type filter matches
+  any tag. `TAG_CASES` in `test_categorise.py` covers this.
 - **Categorisation uses word-boundary matching (`_kw`).** Plain substring checks caused
   mis-tags ("director" inside "directorate"). Takeover vocabulary is checked before
   Results, Contract and Regulatory because those used to capture M&A headlines first.

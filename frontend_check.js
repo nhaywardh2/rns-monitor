@@ -249,6 +249,64 @@ async function main() {
     }
   }
 
+  // ── Search overrides every filter ─────────────────────────────────────────
+  {
+    const feed = [
+      ann({ ticker: "PSN", company: "Persimmon", headline: "Trading Update", category: "Trading Update", is_watchlist: true, url: "https://x/psn" }),
+      ann({ ticker: "FRES", company: "Fresnillo", headline: "Production Report", excluded_sector: true, url: "https://x/fres" }),
+      ann({ ticker: "XYZ", company: "Other Co", headline: "Total Voting Rights", category: "Admin", url: "https://x/xyz" }),
+      ann({ ticker: "GNW1", company: "Wire Co", headline: "Holding(s) in Company", category: "Shareholding", source_feed: "GNW", url: "https://x/gnw" }),
+    ];
+    // Every kind of filter switched on: watchlist only, one type, hidden types, RNS only, mining hidden.
+    const prefs = { filter: "watchlist", categoryFilter: "Trading Update", sortMode: "relevance", sourceFilter: "rns",
+      excludedCats: ["Admin", "Shareholding"], seenDefaults: ["Admin","Shareholding","Dealing Disclosure"], showMining: false, options: {} };
+    const { window, doc } = boot({ server: defaultServer({ feed }), prefs });
+    await wait(450);
+    const names = () => [...doc.querySelectorAll(".row")].map((r) => r.textContent).join(" | ");
+    check("with filters on, only the filtered view shows", names().includes("Persimmon") && !names().includes("Fresnillo"));
+    const box = doc.querySelector('input[placeholder^="Search ticker"]');
+    const type = async (v) => {
+      const d = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
+      d.set.call(box, v); box.dispatchEvent(new window.Event("input", { bubbles: true })); await wait(250);
+    };
+    await type("fresnillo");
+    check("search finds a mining company despite the mining switch, tier, type and source filters", names().includes("Fresnillo"));
+    await type("voting rights");
+    check("search finds an announcement in a hidden type", names().includes("Total Voting Rights"));
+    await type("wire co");
+    check("search finds a non-RNS announcement despite 'RNS only'", names().includes("Wire Co"));
+    check("the chip says filters are paused", /filters paused/.test(doc.body.textContent));
+    await type("");
+    check("clearing the search brings the filters back", names().includes("Persimmon") && !names().includes("Wire Co") && !names().includes("Fresnillo"));
+  }
+
+  // ── Multiple tags ─────────────────────────────────────────────────────────
+  {
+    const feed = [
+      ann({ ticker: "CPI", company: "Capita", headline: "Notice of Board Changes, Update on Trading, Financial Position and Proposed Equity Raise",
+            category: "Trading Update", tags: ["Board Change", "Fundraise"], url: "https://x/cpi" }),
+      ann({ ticker: "PLC", company: "Placing Co", headline: "Placing", category: "Fundraise", url: "https://x/plc" }),
+    ];
+    const prefs = { filter: "all", categoryFilter: "all", sortMode: "relevance", sourceFilter: "all",
+      excludedCats: ["Fundraise", "Trading Update"], seenDefaults: ["Fundraise"], options: {} };
+    const server = (url, opts) => url.includes("/api/rns?")
+      ? res(200, { date: "d", announcements: feed, errors: [], default_hidden_categories: ["Fundraise"] }, { ETag: '"m1"' })
+      : defaultServer({ feed })(url, opts);
+    const { doc } = boot({ server, prefs });
+    await wait(450);
+    const names = () => [...doc.querySelectorAll(".row")].map((r) => r.textContent).join(" | ");
+    check("an announcement stays visible while any of its tags is visible", names().includes("Capita"));
+    check("an announcement whose only tag is hidden stays hidden", !names().includes("Placing Co"));
+    const row = [...doc.querySelectorAll(".row")].find((r) => r.textContent.includes("Capita"));
+    const tags = [...row.querySelectorAll(".row-category")].map((x) => x.textContent);
+    check("main tag first, extra tags after it", tags.join(",") === "Trading Update,Board Change,Fundraise");
+    check("extra tags are drawn outlined, not filled", row.querySelectorAll(".row-category.extra").length === 2);
+    const boardRow = [...doc.querySelectorAll(".filter-row")].find((r) => (r.querySelector(".filter-label") || {}).textContent?.trim() === "Board Change");
+    check("sidebar counts include extra tags", boardRow && boardRow.querySelector(".filter-count").textContent.trim() === "1");
+    const css = (html.match(/<style>([\s\S]*?)<\/style>/) || [, ""])[1];
+    check("controls stay pinned when tags wrap on a phone", /\.row-meta \{[^}]*flex-wrap:nowrap/.test(css));
+  }
+
   // ── Long-open tabs learn about deploys ────────────────────────────────────
   {
     const base = defaultServer();

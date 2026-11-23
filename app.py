@@ -264,36 +264,36 @@ def company_codes(ticker):
 READ_ACROSS_TICKERS = {
     "CRST", "BTRW", "TW.", "GRI", "KNOS", "BBOX", "SAVS", "LSL",
     "ALFA", "WTB", "JET2", "SUS", "SGRO", "SAFE", "FTC",
-    "IQE", "TTG", "DSCV", "ABDP", "KEYS",
+    "IQE", "TTG", "DSCV", "ABDP", "KEYS", "TPX", "ENSI",
 }
 
 DEFAULT_WATCHLIST = {
-    # Core watchlist — companies h2Radnor directly advises or actively covers
-    "HSW":  {"name": "Hostelworld Group",                "sector": "Online travel / hostels",              "tier": "core"},
-    "VEIL": {"name": "Vietnam Enterprise Investments",   "sector": "Emerging markets investment trust",    "tier": "core"},
-    "PSN":  {"name": "Persimmon",                        "sector": "Housebuilding",                        "tier": "core"},
-    "FOXT": {"name": "Foxtons Group",                    "sector": "Estate agency / lettings",             "tier": "core"},
-    "PHP":  {"name": "Primary Health Properties",        "sector": "Healthcare REIT",                      "tier": "core"},
-    "CML":  {"name": "CML Microsystems",                 "sector": "Semiconductors / RF technology",       "tier": "core"},
-    "GTLY": {"name": "Gateley Holdings",                 "sector": "Legal / professional services",        "tier": "core"},
-    "FNTL": {"name": "Fintel",                           "sector": "Fintech / financial services distribution", "tier": "core"},
-    "BMY":  {"name": "Bloomsbury Publishing",            "sector": "Publishing",                           "tier": "core"},
-    "SEE":  {"name": "Seeing Machines",                  "sector": "Driver monitoring / AI technology",    "tier": "core"},
-    "PPHE": {"name": "PPHE Hotel Group",                 "sector": "Hospitality / hotels",                 "tier": "core"},
-    "ROSE": {"name": "Rosebank Industries",              "sector": "Industrials / acquisition vehicle",    "tier": "core"},
-    "ALU":  {"name": "Alumasc Group",                    "sector": "Building products / construction",     "tier": "core"},
-    "BYG":  {"name": "Big Yellow Group",                 "sector": "Self-storage REIT",                    "tier": "core"},
-    "CPP":  {"name": "CPP Group",                        "sector": "Insurance / assistance products",      "tier": "core"},
-    "HFG":  {"name": "Hilton Foods",                     "sector": "Food production / FMCG",               "tier": "core"},
-    "IDOX": {"name": "Idox",                             "sector": "GovTech / software",                   "tier": "core"},
-    "IPF":  {"name": "International Personal Finance",   "sector": "Consumer finance / lending",           "tier": "core"},
-    "IRES": {"name": "Irish Residential Properties REIT","sector": "Residential property REIT",            "tier": "core"},
-    "MTEC": {"name": "Made Tech Group",                  "sector": "Technology / digital services",        "tier": "core"},
-    "NRR":  {"name": "NewRiver REIT",                    "sector": "Retail property REIT",                 "tier": "core"},
-    "NFG":  {"name": "Next 15 Group",                    "sector": "Marketing / communications",           "tier": "core"},
-    "REC":  {"name": "Record",                           "sector": "Currency management / financial services", "tier": "core"},
-    "TRI":  {"name": "Trifast",                          "sector": "Industrial fasteners / manufacturing", "tier": "core"},
-    # Read-across — tracked for read-through signals to core watchlist
+    # Core watchlist: h2Radnor clients (updated November 2026).
+    # Sun International was requested but is not included: it is listed in Johannesburg
+    # and announces through the JSE's news service, not RNS, so Investegate carries none
+    # of its announcements.
+    "ALU": {"name": "Alumasc Group",                    "sector": "Building products / construction",       "tier": "core"},
+    "BYG": {"name": "Big Yellow Group",                 "sector": "Self-storage REIT",                      "tier": "core"},
+    "BMY": {"name": "Bloomsbury Publishing",            "sector": "Publishing",                             "tier": "core"},
+    "CML": {"name": "CML Microsystems",                 "sector": "Semiconductors / RF technology",         "tier": "core"},
+    "DVNO":{"name": "Develop North",                    "sector": "North East property lending / investment company","tier": "core"},
+    "FNTL":{"name": "Fintel",                           "sector": "Fintech / financial services distribution","tier": "core"},
+    "FOXT":{"name": "Foxtons Group",                    "sector": "Estate agency / lettings",               "tier": "core"},
+    "GTLY":{"name": "Gateley Holdings",                 "sector": "Legal / professional services",          "tier": "core"},
+    "HFG": {"name": "Hilton Food Group",                "sector": "Food production / FMCG",                 "tier": "core"},
+    "HSW": {"name": "Hostelworld Group",                "sector": "Online travel / hostels",                "tier": "core"},
+    "MTEC":{"name": "Made Tech Group",                  "sector": "Technology / digital services",          "tier": "core"},
+    "NRR": {"name": "NewRiver REIT",                    "sector": "Retail property REIT",                   "tier": "core"},
+    "PSN": {"name": "Persimmon",                        "sector": "Housebuilding",                          "tier": "core"},
+    "PPH": {"name": "PPHE Hotel Group",                 "sector": "Hospitality / hotels",                   "tier": "core"},
+    "PHP": {"name": "Primary Health Properties",        "sector": "Healthcare REIT",                        "tier": "core"},
+    "REC": {"name": "Record",                           "sector": "Currency management / financial services","tier": "core"},
+    "ROSE":{"name": "Rosebank Industries",              "sector": "Industrials / acquisition vehicle",      "tier": "core"},
+    "RS1": {"name": "RS Group",                         "sector": "Industrial and electronics distribution","tier": "core"},
+    "SEE": {"name": "Seeing Machines",                  "sector": "Driver monitoring / AI technology",      "tier": "core"},
+    "TRI": {"name": "Trifast",                          "sector": "Industrial fasteners / manufacturing",   "tier": "core"},
+    "VEIL":{"name": "Vietnam Enterprise Investments",   "sector": "Emerging markets investment trust",      "tier": "core"},
+    # Read-across: tracked for read-through signals to core watchlist
     "CRST": {"name": "Crest Nicholson",                  "sector": "Housebuilding",                        "tier": "read_across"},
     "BTRW": {"name": "Barratt Redrow",                   "sector": "Housebuilding",                        "tier": "read_across"},
     "TW.":  {"name": "Taylor Wimpey",                    "sector": "Housebuilding",                        "tier": "read_across"},
@@ -314,7 +314,8 @@ DEFAULT_WATCHLIST = {
     "DSCV": {"name": "discoverIE Group",                  "sector": "Specialist electronic components",      "tier": "read_across"},
     "ABDP": {"name": "AB Dynamics",                       "sector": "Automotive test / simulation",          "tier": "read_across"},
     "KEYS": {"name": "Keystone Law Group",                "sector": "Legal / professional services",         "tier": "read_across"},
-    "BOOK": {"name": "Literacy Capital",                  "sector": "Closed-end investment company",         "tier": "core"},
+    "TPX": {"name": "TPXimpact",                        "sector": "Digital transformation / public sector", "tier": "read_across"},
+    "ENSI":{"name": "EnSilica",                         "sector": "Semiconductors / ASIC design",           "tier": "read_across"},
 }
 
 def _ensure_tiers(wl: dict) -> dict:
@@ -507,24 +508,20 @@ READ_ACROSS_MATRIX = {
         "ALU":  {"type": "SUPPLY",   "strength": 2, "note": "Alumasc supplies building products to volume housebuilders; CRST build rates affect ALU demand pipeline"},
         "FOXT": {"type": "MACRO",    "strength": 2, "note": "Shared housing market exposure — transaction volumes, Help to Buy withdrawal, mortgage rate sensitivity"},
         "GTLY": {"type": "SUPPLY",   "strength": 1, "note": "Gateley provides legal and conveyancing services to housebuilders and homebuyers; CRST volumes signal workload"},
-        "IRES": {"type": "MACRO",    "strength": 1, "note": "New build supply affects PRS rental demand and residential property values"},
     },
     "BTRW": {
         "PSN":  {"type": "DIRECT",   "strength": 3, "note": "Largest UK housebuilder post-merger — BTRW is the primary benchmark for PSN on completions, ASP, margin, and land bank"},
         "ALU":  {"type": "SUPPLY",   "strength": 2, "note": "Alumasc building products; BTRW is one of the largest volume purchasers in the sector"},
         "FOXT": {"type": "MACRO",    "strength": 2, "note": "Housing market transaction volumes and pricing sentiment — Foxtons mortgage completions directly linked"},
         "GTLY": {"type": "SUPPLY",   "strength": 1, "note": "Conveyancing and development legal work reads through to Gateley pipeline"},
-        "IRES": {"type": "MACRO",    "strength": 1, "note": "Residential supply/demand balance; new build completions vs PRS demand"},
     },
     "TW.": {
         "PSN":  {"type": "DIRECT",   "strength": 3, "note": "Large-cap housebuilding benchmark — TW. guidance and ASP commentary is the clearest read-across for PSN"},
         "ALU":  {"type": "SUPPLY",   "strength": 2, "note": "Building products demand linked to Taylor Wimpey build volumes"},
         "FOXT": {"type": "MACRO",    "strength": 2, "note": "Shared housing market conditions — both sensitive to Help to Buy, mortgage affordability, land availability"},
         "GTLY": {"type": "SUPPLY",   "strength": 1, "note": "Legal services for housebuilding transactions and land acquisition"},
-        "IRES": {"type": "MACRO",    "strength": 1, "note": "New build completions affect rental market supply and demand"},
     },
     "GRI": {
-        "IRES": {"type": "DIRECT",   "strength": 3, "note": "Direct peer — both are listed UK/European residential REITs focused on the private rented sector; rental growth, occupancy, and cost of debt commentary all read across"},
         "FOXT": {"type": "MACRO",    "strength": 2, "note": "Both exposed to London and regional rental market dynamics — GRI occupancy and rental reversion signals Foxtons lettings pipeline"},
         "BYG":  {"type": "MACRO",    "strength": 1, "note": "Shared REIT sector sensitivity to interest rates and cost of capital"},
         "PHP":  {"type": "MACRO",    "strength": 1, "note": "REIT sector — rate environment affects all listed property companies"},
@@ -532,52 +529,43 @@ READ_ACROSS_MATRIX = {
         "PSN":  {"type": "MACRO",    "strength": 1, "note": "Residential supply pipeline; new build starts affect PRS demand trajectory"},
     },
     "KNOS": {
-        "IDOX": {"type": "DIRECT",   "strength": 3, "note": "Direct GovTech peer — both serve UK public sector digital transformation; Kainos contract wins and budget commentary read directly across to Idox pipeline"},
         "MTEC": {"type": "DIRECT",   "strength": 3, "note": "Direct peer — both are UK government digital delivery partners; Kainos results signal public sector IT spend environment for Made Tech"},
     },
     "BBOX": {
         "NRR":  {"type": "MACRO",    "strength": 2, "note": "REIT sector — cost of capital, yield movements, and refinancing conditions affect all listed property vehicles"},
         "BYG":  {"type": "MACRO",    "strength": 2, "note": "REIT sector rate sensitivity; BBOX commentary on financing conditions reads across"},
         "PHP":  {"type": "MACRO",    "strength": 1, "note": "Long-income REIT sector — interest rate and inflation-linked income read-across"},
-        "IRES": {"type": "MACRO",    "strength": 1, "note": "REIT sector cost of capital and debt market conditions"},
     },
     "SAVS": {
         "FOXT": {"type": "DIRECT",   "strength": 3, "note": "Property services peer — SAVS is higher-end and global vs Foxtons London residential, but UK transaction volume commentary reads directly across"},
         "PSN":  {"type": "MACRO",    "strength": 2, "note": "UK housing market — Savills residential transaction volumes and buyer sentiment signal housebuilder demand"},
         "NRR":  {"type": "MACRO",    "strength": 1, "note": "Commercial property market sentiment affects retail REIT asset valuations"},
         "GTLY": {"type": "THEMATIC", "strength": 1, "note": "Both benefit from property market activity — legal services (GTLY) and advisory services (SAVS) move together"},
-        "IRES": {"type": "MACRO",    "strength": 1, "note": "Residential property market health"},
     },
     "LSL": {
         "FOXT": {"type": "DIRECT",   "strength": 3, "note": "Direct estate agency peer — both UK residential sales and lettings; LSL includes Your Move and Reeds Rains, overlapping Foxtons geography in London"},
         "PSN":  {"type": "MACRO",    "strength": 2, "note": "UK housing market transaction volumes — LSL completions data is a live indicator for housebuilder demand"},
-        "IRES": {"type": "MACRO",    "strength": 1, "note": "Lettings market — rental demand and supply dynamics"},
         "GTLY": {"type": "MACRO",    "strength": 1, "note": "Property transaction volumes drive both legal and agency revenue"},
     },
     "ALFA": {
         "FNTL": {"type": "THEMATIC", "strength": 2, "note": "B2B financial services technology — ALFA serves asset finance software, Fintel serves IFA distribution tech; both are niche fintech platforms with sticky recurring revenue"},
-        "IPF":  {"type": "THEMATIC", "strength": 1, "note": "Consumer/specialist finance sector — technology investment trends and FCA regulatory environment read across"},
-        "CPP":  {"type": "THEMATIC", "strength": 1, "note": "Financial services technology and distribution infrastructure"},
     },
     "WTB": {
-        "PPHE": {"type": "DIRECT",   "strength": 3, "note": "Premier Inn is the UK hotel sector benchmark — WTB RevPAR, occupancy, and cost commentary reads directly across to PPHE despite PPHE's upscale positioning"},
+        "PPH":  {"type": "DIRECT",   "strength": 3, "note": "Premier Inn is the UK hotel sector benchmark — WTB RevPAR, occupancy, and cost commentary reads directly across to PPHE despite PPHE's upscale positioning"},
         "HSW":  {"type": "THEMATIC", "strength": 2, "note": "Both exposed to leisure and business travel demand cycles — WTB UK occupancy trends signal broader accommodation booking environment for Hostelworld"},
         "NRR":  {"type": "MACRO",    "strength": 1, "note": "Consumer-facing leisure and hospitality spending trends affect retail/leisure property"},
     },
     "JET2": {
         "HSW":  {"type": "THEMATIC", "strength": 3, "note": "Leisure travel demand — JET2 forward booking data and customer pricing trends are the strongest read-across for Hostelworld accommodation demand; same traveller cohort"},
-        "PPHE": {"type": "THEMATIC", "strength": 2, "note": "Both exposed to UK outbound and domestic leisure travel; JET2 passenger volumes signal PPHE city and resort occupancy"},
+        "PPH":  {"type": "THEMATIC", "strength": 2, "note": "Both exposed to UK outbound and domestic leisure travel; JET2 passenger volumes signal PPHE city and resort occupancy"},
     },
     "SUS": {
-        "IPF":  {"type": "DIRECT",   "strength": 3, "note": "Direct consumer finance peer — both are specialist non-standard lenders; SUS focuses on motor and bridging finance, IPF on home credit; FCA regulatory tone and consumer credit trends read across"},
-        "CPP":  {"type": "THEMATIC", "strength": 2, "note": "Both serve financially non-prime consumers; shared exposure to consumer stress, arrears trends, and FCA regulatory environment"},
         "FNTL": {"type": "THEMATIC", "strength": 1, "note": "Financial services distribution and regulatory read-across"},
     },
     "SGRO": {
         "NRR":  {"type": "MACRO",    "strength": 2, "note": "REIT sector — cost of capital, debt refinancing, and yield compression all read across from SEGRO's financing disclosures"},
         "BYG":  {"type": "MACRO",    "strength": 2, "note": "REIT sector rate sensitivity — SGRO is a large-cap REIT bellwether"},
         "PHP":  {"type": "MACRO",    "strength": 1, "note": "Long-income REIT sector financing conditions"},
-        "IRES": {"type": "MACRO",    "strength": 1, "note": "REIT sector debt markets and cost of capital"},
     },
     "SAFE": {
         "BYG":  {"type": "DIRECT",   "strength": 3, "note": "Direct peer — Safestore and Big Yellow are the two main listed UK self-storage REITs; RevPASF, occupancy, and rate commentary reads directly across"},
@@ -600,6 +588,12 @@ READ_ACROSS_MATRIX = {
     },
     "KEYS": {
         "GTLY": {"type": "DIRECT",   "strength": 3, "note": "Direct listed legal-services peer to Gateley — fee income, fee-earner recruitment, realisation rates and chargeable-hours commentary read straight across"},
+    },
+    "TPX": {
+        "MTEC": {"type": "DIRECT",   "strength": 3, "note": "Closest listed peer: both deliver digital transformation for UK public sector clients, so TPX commentary on government spending, contract awards and utilisation reads directly across to MTEC"},
+    },
+    "ENSI": {
+        "CML":  {"type": "DIRECT",   "strength": 2, "note": "UK-listed small-cap chip designers with overlapping communications and space exposure; EnSilica's order flow and supply commentary is a useful read on CML's markets"},
     },
 }
 
@@ -780,6 +774,9 @@ class Announcement(BaseModel):
     excluded_sector: bool = False
     # Investegate's own Regulatory / Non-Regulatory label for the row; None if not shown.
     is_regulatory: Optional[bool] = None
+    # Extra categories when a headline carries several pieces of news (see
+    # categorise_with_tags); `category` is the main one.
+    tags: list[str] = []
 
 class ScrapeResponse(BaseModel):
     announcements: list[Announcement]
@@ -866,7 +863,13 @@ def _kw(text: str, keyword: str) -> bool:
             suffix = r'\w*'
         else:
             last = keyword[-1]
-            suffix = r'\b' if last.isalnum() else ''
+            # A keyword ending in a letter also matches its plural: "board change" must catch
+            # "Board Changes", "appointment" must catch "Board Appointments". Without this,
+            # plural headlines fell through to Other (or to the wrong category).
+            if last.isalpha():
+                suffix = r'(?:e?s)?\b'
+            else:
+                suffix = r'\b' if last.isalnum() else ''
         pat = re.compile(prefix + core + suffix)
         _KW_PATTERNS[keyword] = pat
     return bool(pat.search(text))
@@ -1064,6 +1067,7 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "h1 trading", "h2 trading", "year-end trading", "year end trading",
         # AGM statements usually carry trading commentary; they were Admin, i.e. hidden.
         "agm statement", "agm trading", "agm update",
+        "update on trading", "current trading", "trading and outlook",
     ]): return "Trading Update"
     # Fund reporting from investment trusts and funds: monthly and portfolio reports,
     # factsheets, periodic NAV updates, research notes. Daily NAVs are routine (Admin).
@@ -1096,6 +1100,7 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "interim update", "trading and operational",
         "response to press", "response to media", "response to speculation",
         "business plan", "implementation update", "share consolidation", "capital reorganisation",
+        "financial position",
         "stock split", "circular", "change of domicile",
     ]): return "Company Update"
     # Buyback — checked before Contract so "Renewal of Buyback Programme" doesn't
@@ -1126,6 +1131,8 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "chief executive", "cfo", "ceo", "chairman", "chair appointment",
         "boardroom change", "succession", "stepping down", "steps down",
         "joins the board", "leaves the board", "new director",
+        "change to the board", "changes to the board", "board update", "board composition",
+        "board appointment", "chief financial officer", "chief operating officer", "coo", "new chair",
         "directorate change", "directorate",
     ]): return "Board Change"
     # Shareholding
@@ -2208,6 +2215,42 @@ def rank_announcements(anns):
         return (p, _date_key(a.date_str), a.time)
     return sorted(anns, key=sk)
 
+# ── Multiple tags ────────────────────────────────────────────────────────────
+# A headline such as "Notice of Board Changes, Update on Trading, Financial Position and
+# Proposed Equity Raise" carries several pieces of news. Each clause is categorised on its
+# own, the most important category becomes the main tag, and the rest become extra tags.
+# Only categories that are news in their own right can be extra tags: Admin, Contract and a
+# vague "update" match would add noise (Contract would tag "Sale and Purchase Agreement").
+TAG_IMPORTANCE = [
+    "M&A", "Results", "Trading Update", "Listing & Advisers", "Board Change", "Fundraise",
+    "Company Update", "Contract", "Regulatory", "Investor Event", "Fund Update", "Dividend",
+    "Buyback", "Shareholding", "Director Dealing", "Non-Reg", "Admin", "Dealing Disclosure", "Other",
+]
+EXTRA_TAG_CATEGORIES = {
+    "M&A", "Results", "Trading Update", "Listing & Advisers", "Board Change", "Fundraise",
+    "Investor Event", "Fund Update", "Dividend", "Buyback",
+}
+# Clause breaks: ", " (not the comma in "130,000"), ";", " & ", " + ", " and ".
+_CLAUSE_SPLIT = re.compile(r',\s+|;\s*|\s+&\s+|\s+\+\s+|\s+and\s+', re.I)
+_MAX_EXTRA_TAGS = 3
+
+def _importance(cat):
+    return TAG_IMPORTANCE.index(cat) if cat in TAG_IMPORTANCE else len(TAG_IMPORTANCE)
+
+def categorise_with_tags(headline, source_feed="RNS", regulatory=None):
+    """(main category, [extra tags]) for a headline."""
+    whole = categorise(headline, source_feed, regulatory)
+    clauses = [c for c in _CLAUSE_SPLIT.split(headline or "") if c.strip()]
+    found = {whole}
+    if len(clauses) > 1:
+        for clause in clauses:
+            cat = categorise(clause, source_feed, regulatory)
+            if cat in EXTRA_TAG_CATEGORIES:
+                found.add(cat)
+    main = min(found, key=_importance)
+    extras = sorted((c for c in found if c != main and c in EXTRA_TAG_CATEGORIES), key=_importance)
+    return main, extras[:_MAX_EXTRA_TAGS]
+
 def apply_live_watchlist(anns):
     """Recompute is_watchlist against the CURRENT watchlist at serve time.
     The flag is set when an announcement is first scraped, so a company added to the
@@ -2221,7 +2264,7 @@ def apply_live_watchlist(anns):
         a.is_watchlist = bool(a.ticker) and a.ticker in WATCHLIST
         # Categories are recomputed too, so a change to the rules applies to everything
         # already in today's cache on the next refresh, not just to new announcements.
-        a.category = categorise(a.headline, a.source_feed, a.is_regulatory)
+        a.category, a.tags = categorise_with_tags(a.headline, a.source_feed, a.is_regulatory)
     return anns
 
 # ── Endpoints ────────────────────────────────────────────────────────────────

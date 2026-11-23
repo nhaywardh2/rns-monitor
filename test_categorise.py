@@ -12,6 +12,14 @@ import app
 # (headline, expected_category)
 CASES = [
 
+    # ── Plurals (22 Nov 2026: Alumasc "Board Changes" fell to Other) ─────────────
+    ("Board Changes", "Board Change"),
+    ("Board Appointments", "Board Change"),
+    ("Changes to the Board", "Board Change"),
+    ("Dividends Declared", "Dividend"),
+    ("Appointment of Joint Brokers", "Listing & Advisers"),   # was Board Change
+    ("Contract Wins", "Contract"),
+
     # ── Real Investegate headlines, 19-20 November 2026 ─────────────────────────
     # Routine takeover dealing disclosures: hidden, never M&A or Other.
     ("Form 38.5a (EPT/RI) DCC Energy plc BNPP FM", "Dealing Disclosure"),
@@ -203,10 +211,44 @@ REQUIRED_ALIASES = {"0QT8": "IRES"}
 
 REQUIRED_WATCHLIST = {
     "KEYS": "read_across",
-    "BOOK": "core",
     "GTLY": "core",
     "FTC": "read_across",
+    # Client list updated November 2026. PPHE Hotel Group's ticker is PPH (it was wrongly
+    # held as PPHE, so its company page was never found and its announcements never flagged).
+    "PPH": "core",
+    "DVNO": "core",
+    "RS1": "core",
+    "TPX": "read_across",
+    "ENSI": "read_across",
 }
+
+
+# Headlines carrying several pieces of news: (headline, main category, extra tags).
+TAG_CASES = [
+    # Capita, 23 Nov 2026: was tagged Fundraise only (hidden by default), hiding a CEO change
+    # and a guidance cut.
+    ("Notice of Board Changes, Update on Trading, Financial Position and Proposed Equity Raise",
+     "Trading Update", ["Board Change", "Fundraise"]),
+    ("Final Results and Final Dividend", "Results", ["Dividend"]),
+    ("Interim Results and Investor Presentation", "Results", ["Investor Event"]),
+    ("Statement re Possible Offer and Board Changes", "M&A", ["Board Change"]),
+    ("Result of AGM and Trading Update", "Trading Update", []),
+    # Must not pick up spurious extra tags.
+    ("Sale and Purchase Agreement", "M&A", []),
+    ("Placing and Open Offer", "Fundraise", []),
+    ("Results of Court Meeting and General Meeting", "M&A", []),
+    ("£130,000 Share Subscription at 5.25p per Share", "Fundraise", []),
+]
+
+
+def check_tags():
+    fails = []
+    for hl, main, extras in TAG_CASES:
+        got = app.categorise_with_tags(hl)
+        if got != (main, extras):
+            fails.append(f"  {hl!r}: expected {main} + {extras}, got {got[0]} + {got[1]}")
+    print(f"{len(TAG_CASES) - len(fails)}/{len(TAG_CASES)} multi-tag cases passed")
+    return fails
 
 
 def check_categories():
@@ -280,15 +322,15 @@ def check_aliases():
             fails.append(f"  extract_ticker did not map ({code}) to {ticker}")
         if code not in app.company_codes(ticker):
             fails.append(f"  company page for {code} would not be fetched for {ticker}")
-        if ticker not in app.DEFAULT_WATCHLIST:
-            fails.append(f"  alias target {ticker} is not on the watchlist")
+        # The target need not be on the watchlist: I-RES left the client list in November
+        # 2026, but the alias is kept so it works again if I-RES is re-added.
     print(f"{len(REQUIRED_ALIASES) - len(fails)}/{len(REQUIRED_ALIASES)} alias checks passed"
           if not fails else "alias checks FAILED")
     return fails
 
 
 def main():
-    fails = check_categories() + check_traps() + check_visibility() + check_watchlist() + check_aliases()
+    fails = check_categories() + check_traps() + check_visibility() + check_watchlist() + check_aliases() + check_tags()
     for line in fails:
         print(line)
     if fails:
