@@ -654,6 +654,8 @@ class DailyCache:
         reindexed = {}
         for v in self.announcements.values():
             ann = Announcement(**v) if not isinstance(v, Announcement) else v
+            if isinstance(v, dict) and v.get("url"):
+                v["url"] = canonical_url(v["url"])   # entries cached before links were cleaned
             new_key = make_dedup_key(ann.ticker, ann.company, ann.headline, ann.url)
             # If two old entries collapse to the same new key, keep the newer one
             # (we have no timestamp on the dict value, so last write wins)
@@ -821,6 +823,26 @@ class ShareholdingDetail(BaseModel):
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
+_INDEX_PHP = re.compile(r'(investegate\.co\.uk)/index\.php(?=/|$|\?)')
+_ANNOUNCEMENT_ID = re.compile(r'/announcement/[^/]+/[^/]+/[^/]+/(\d+)')
+
+def canonical_url(href):
+    """One spelling of every Investegate link. Pages that Investegate serves through an
+    'index.php' address (its own "next page" links use one) write every announcement link
+    as ".../index.php/announcement/...", so the same announcement arrived under two
+    different links and appeared twice in the feed (Roadside Real Estate, 25 Nov 2026)."""
+    if not href:
+        return href
+    if not href.startswith("http"):
+        href = "https://www.investegate.co.uk" + (href if href.startswith("/") else "/" + href)
+    href = href.replace("http://", "https://", 1)
+    return _INDEX_PHP.sub(r'\1', href)
+
+def announcement_id(url):
+    """Investegate's announcement number (the last part of its link), or None."""
+    m = _ANNOUNCEMENT_ID.search(url or "")
+    return m.group(1) if m else None
+
 def make_dedup_key(ticker, company, headline, url=None):
     """Build a normalised dedup key so the same announcement can't slip through under
     two slightly-different company-name strings or headline whitespace variants.
@@ -835,7 +857,9 @@ def make_dedup_key(ticker, company, headline, url=None):
     normalised company name.
     """
     if url:
-        return f"U:{url}"
+        # The announcement number identifies the announcement whatever form its link takes.
+        aid = announcement_id(url)
+        return f"A:{aid}" if aid else f"U:{canonical_url(url)}"
     # Normalise headline: lowercase, collapse all whitespace
     h = re.sub(r'\s+', ' ', (headline or "").strip().lower())
     if ticker:
@@ -1118,6 +1142,10 @@ def categorise(headline, source_feed="RNS", regulatory=None):
         "response to press", "response to media", "response to speculation",
         "business plan", "implementation update", "share consolidation", "capital reorganisation",
         "financial position",
+        # Agreed commercial terms are an update on a relationship, not a signed contract
+        # (Seeing Machines and Magna, 25 Nov 2026). Checked here, ahead of Admin, so a headline
+        # that also mentions the AGM isn't hidden as routine.
+        "commercial terms", "terms agreed", "agreed terms",
         # Operational news with no other home: incidents, studies, expansion, requisitions.
         "incident", "cyber", "data breach", "security breach", "outage", "requisition",
         "expansion", "investment in", "feasibility study", "pfs", "dfs", "scoping study",
@@ -1901,7 +1929,7 @@ async def scrape_investegate(force: bool = False):
                 url = None
                 if link_tag:
                     href = link_tag["href"]
-                    url = href if href.startswith("http") else f"https://www.investegate.co.uk{href}"
+                    url = canonical_url(href)
 
                 # Dedup key: URL-based (ticker / normalised-name fallback) so the same
                 # announcement scraped from multiple sources collapses to one row
@@ -1950,7 +1978,7 @@ async def scrape_investegate(force: bool = False):
         # older and already held. In steady state that is usually page 1 only. After a
         # restart the cache is empty, so the sweep runs deep and rebuilds the whole day,
         # which is what stops announcements disappearing after a Render spin-down.
-        known_urls = {v.get("url") for v in daily_cache.announcements.values() if v.get("url")}
+        known_urls = {canonical_url(v.get("url")) for v in daily_cache.announcements.values() if v.get("url")}
 
         def row_urls(html_text):
             """(in-session URLs, total announcement rows) for a page, with no side effects.
@@ -1968,7 +1996,7 @@ async def scrape_investegate(force: bool = False):
                 link = cells[3].find("a", href=True)
                 if link:
                     href = link["href"]
-                    urls.add(href if href.startswith("http") else f"https://www.investegate.co.uk{href}")
+                    urls.add(canonical_url(href))
             return urls, total
 
         def next_page_url(html_text, current):
@@ -2137,7 +2165,7 @@ async def scrape_investegate(force: bool = False):
                         url = None
                         if link_tag:
                             href = link_tag["href"]
-                            url = href if href.startswith("http") else f"https://www.investegate.co.uk{href}"
+                            url = canonical_url(href)
 
                         # Defensive: only keep rows whose URL slug contains this ticker.
                         # Stops cross-referenced "related announcements" sneaking in.

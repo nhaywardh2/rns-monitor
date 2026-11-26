@@ -11,6 +11,9 @@ import app
 # ── Headline classification ──────────────────────────────────────────────────
 # (headline, expected_category)
 CASES = [
+    # Seeing Machines, 25 Nov 2026: agreed commercial terms are a company update, and must not
+    # be hidden as Admin because the headline also mentions the AGM.
+    ("Commercial terms agreed with Magna - new AGM date", "Company Update"),
 
     # ── Screenshot 23 Nov 2026: all of these showed as Other ─────────────────────
     ("Gearing Announcement", "Admin"),
