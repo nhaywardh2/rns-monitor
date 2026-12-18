@@ -126,6 +126,10 @@ async function main() {
     key(window, "Enter"); await wait(300);
     const exp = doc.querySelector(".expand");
     check("Enter opens the focused announcement", !!exp);
+    check("RNS actions keep only the original release link",
+      exp?.querySelectorAll(".detail-actions a").length === 1 &&
+      exp.querySelector(".detail-actions a").textContent.includes("View on Investegate") &&
+      !/price chart/i.test(exp.textContent));
     check("Investegate link sits above the summary",
       exp && exp.querySelector(".detail-actions") && exp.firstElementChild.classList.contains("detail-actions"));
   }
