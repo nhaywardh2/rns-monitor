@@ -471,9 +471,19 @@
     .grid:not(.feed-list) .row-name {min-width:0;overflow:hidden;text-overflow:ellipsis;}
     .grid:not(.feed-list) .row-stamp {grid-area:1 / 2;display:flex;flex-wrap:wrap;align-items:center;gap:4px;justify-content:flex-end;}
     .grid:not(.feed-list) .row-meta-ctrl {grid-area:1 / 3;}
-    .grid:not(.feed-list) .row-headline {grid-area:2 / 1 / 3 / -1;margin-top:4px;}
+    .grid:not(.feed-list) .row-summary {
+      grid-area:2 / 1 / 3 / -1;
+      display:flex;
+      align-items:flex-start;
+      gap:8px;
+      margin-top:4px;
+    }
+    .grid:not(.feed-list) .row-headline {flex:1;}
+    .feed-list .row-summary {display:contents;}
+    .grid .row-category.primary {flex:none;padding:0 6px;line-height:17px;border-radius:3px;}
+    .grid:not(.feed-list) .row-category.primary {max-width:45%;}
     .grid:not(.feed-list) .row-meta-tags {grid-area:3 / 1 / 4 / -1;line-height:16px;}
-    .grid:not(.feed-list) .with-tags .row-meta-tags {margin-top:7px;}
+    .grid:not(.feed-list) .with-tags .row-meta-tags:not(:empty) {margin-top:7px;}
     .grid:not(.feed-list) .row:not(.with-tags) .row-meta-tags > :not(.row-ra-map) {display:none;}
     .grid:not(.feed-list) .row:not(.with-tags) .row-ra-map {margin-top:4px;}
     .grid:not(.feed-list) .row:not(.with-tags) .row-age {display:none;}
@@ -492,11 +502,6 @@
     .feed-list .row.expanded .expand {margin-top:0;}
     .feed-list .row:not(.with-tags) .row-meta-tags > :not(.row-category):not(.row-ra-map),
     .feed-list .row:not(.with-tags) .row-category.extra {display:none;}
-    .feed-list .row:not(.with-tags) .row-category {
-      color:var(--text-muted) !important;
-      background:transparent !important;
-      padding:0;
-    }
     /* Keep pinning usable even with a long earlier-session date on a phone. */
     @media (max-width:540px) {
       .grid:not(.feed-list) .row-stamp {max-width:72px;}
@@ -1422,7 +1427,16 @@ function AnnouncementCard({
       setIsRead(true);
     }
   };
-  const catColor = catColorFor(ann.category);
+  const category = ann.category || "Other";
+  const catColor = catColorFor(category);
+  const badge = /*#__PURE__*/React.createElement("span", {
+    className: "row-category primary",
+    title: category,
+    style: {
+      color: catColor.color,
+      background: catColor.bg
+    }
+  }, category);
   const isWL = ann.is_watchlist;
   const isRA = tier === "read_across";
   const rowClasses = ["row"];
@@ -1487,13 +1501,7 @@ function AnnouncementCard({
   }, "R/A"), isRA && raTargets && raTargets.length > 0 && /*#__PURE__*/React.createElement("span", {
     className: "row-ra-map",
     title: `Reads across to ${raTargets.join(", ")}`
-  }, "\u2192 ", raTargets.slice(0, 3).join(" "), raTargets.length > 3 ? ` +${raTargets.length - 3}` : ""), /*#__PURE__*/React.createElement("span", {
-    className: "row-category",
-    style: {
-      color: catColor.color,
-      background: catColor.bg
-    }
-  }, ann.category), (ann.tags || []).map(t => {
+  }, "\u2192 ", raTargets.slice(0, 3).join(" "), raTargets.length > 3 ? ` +${raTargets.length - 3}` : ""), list && badge, (ann.tags || []).map(t => {
     const c = catColorFor(t);
     return /*#__PURE__*/React.createElement("span", {
       key: t,
@@ -1523,9 +1531,11 @@ function AnnouncementCard({
       color: "var(--accent)"
     } : undefined
   }, detached ? "\u2197" : "\u25BC"))), /*#__PURE__*/React.createElement("div", {
+    className: "row-summary"
+  }, /*#__PURE__*/React.createElement("div", {
     className: "row-headline",
     title: ann.headline
-  }, ann.headline)), expanded && !detached && /*#__PURE__*/React.createElement("div", {
+  }, ann.headline), !list && badge)), expanded && !detached && /*#__PURE__*/React.createElement("div", {
     className: "expand"
   }, /*#__PURE__*/React.createElement(AnnouncementDetail, {
     ann: ann,
@@ -1780,8 +1790,8 @@ function OptionsModal({
   }, /*#__PURE__*/React.createElement("div", {
     className: "opt-label"
   }, "Behaviour"), /*#__PURE__*/React.createElement(OptRow, {
-    label: "Always show announcement tags",
-    hint: "Show category, source and extra labels on closed cards and list rows.",
+    label: "Always show extra tags",
+    hint: "The main category is always visible. Also show the source, coverage tier and additional categories.",
     on: opts.showFeedTags,
     onToggle: () => setOpt("showFeedTags", !opts.showFeedTags)
   }), /*#__PURE__*/React.createElement(OptRow, {

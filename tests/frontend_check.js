@@ -342,12 +342,22 @@ async function main() {
     check("cards show the ticker once alongside the issuer", row.querySelector(".row-name").textContent==="BlackRock Latin American Inv Trust"
       && row.querySelector(".row-company .row-ticker").textContent==="BRLA" && row.textContent.split("BRLA").length===2);
     check("issuer names retain non-ticker parentheses",doc.getElementById("row-https://x/tfw").querySelector(".row-name").textContent==="Thorpe (F.W.)");
+    const hasBoardBadge = container => {
+      const badge = row.querySelector(container + " .row-category.primary");
+      return !!badge && badge.textContent==="Board Change" && badge.style.background.includes("rgba")
+        && row.querySelectorAll(".row-category.primary").length===1;
+    };
+    check("closed cards show one coloured category beside the headline",hasBoardBadge(".row-summary"));
     check("closed card keeps secondary information in its time tooltip",
       !row.classList.contains("with-tags") && row.querySelector(".row-stamp").title.includes("Board Change · PRN"));
     row.querySelector(".row-body").click(); await wait(150);
     check("open announcement shows category and source",row.classList.contains("with-tags") && row.querySelector(".row-source").textContent==="PRN");
     btn(doc,"List").click(); await wait(150);
     check("list moves the ticker to the time column without duplication", row.querySelector(".row-stamp .row-ticker") && row.querySelectorAll(".row-ticker").length===1);
+    check("expanded list keeps a single primary category",hasBoardBadge(".row-meta-tags"));
+    row.querySelector(".row-body").click(); await wait(150);
+    check("closed list shows the coloured category without extra tags",
+      !row.classList.contains("with-tags") && hasBoardBadge(".row-meta-tags"));
   }
   {
     const {doc}=boot({prefs:{options:{showFeedTags:true}}});
