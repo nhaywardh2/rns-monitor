@@ -3,13 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>h2Radnor · RNS Monitor</title>
+  <title>RNS Monitor</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     :root {
       /* Terminal-density palette — slightly neutralised from the previous green-tinted blacks */
@@ -26,7 +23,7 @@
       --border-active: #2d4a36;
       --text-primary: #d4dcd6;
       --text-secondary: #7a8c80;
-      --text-muted: #4a5a52;
+      --text-muted: #90a29a;
       --text-dim: #34423b;
       --accent: #3db86a;
       --accent-dim: #2a7d49;
@@ -61,8 +58,8 @@
       --dealing: #7c8794;
       --danger: #ef4444;
       --new-cue: #3db86a;
-      --font-sans: 'DM Sans', -apple-system, sans-serif;
-      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --font-sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      --font-mono: var(--font-sans);
       --sidebar-w: 224px;
       --toolbar-h: 48px;
     }
@@ -84,7 +81,7 @@
       --border-active: #8cbf9f;
       --text-primary: #14201b;
       --text-secondary: #4a5c53;
-      --text-muted: #74847c;
+      --text-muted: #50645a;
       --text-dim: #9aa6a0;
       --accent: #1f8a4c;
       --accent-dim: #166638;
@@ -137,8 +134,6 @@
 
     /* Top toolbar */
     .toolbar { position:sticky; top:0; z-index:50; height:var(--toolbar-h); background:var(--bg-toolbar); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 14px; gap:14px; }
-    .brand { font-size:14px; font-weight:700; letter-spacing:-0.02em; }
-    .brand span { color:var(--accent); }
     .toolbar-tag { font-family:var(--font-mono); font-size:9px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted); padding:2px 8px; border:1px solid var(--border); border-radius:0; }
     .toolbar-meta { font-family:var(--font-mono); font-size:11px; color:var(--text-muted); }
     .toolbar-spacer { flex:1; }
@@ -450,6 +445,84 @@
     a.int-story:hover { background:var(--bg-card-hover); }
     @media(max-width:1280px){ .toolbar-meta,.toolbar-tag {display:none} .toolbar {gap:5px} .toolbar-tab,.toolbar-btn {padding-left:6px;padding-right:6px} }
     @media(max-width:620px){ .int-story {grid-template-columns:1fr auto; gap:6px} .int-story span:first-child {grid-column:1 / -1} .mobile-tab {padding:12px 2px;font-size:12px;white-space:nowrap} }
+
+    /* Feed controls are independent of how a release opens. */
+    body {font-variant-numeric:tabular-nums;}
+    .main {min-width:0;overflow-x:clip;}
+    .feed-header {flex-wrap:wrap;gap:10px;margin-bottom:0;padding:8px 0;}
+    .feed-counts {align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;}
+    .view-strip {background:var(--bg-primary);padding-bottom:6px;}
+    .view-strip.stick {position:sticky;top:var(--toolbar-h);z-index:20;border-bottom:1px solid var(--border-strong);margin-bottom:8px;}
+    .view-options {display:flex;align-items:center;gap:0;}
+    .view-options button,.compare-actions button,.pin-toggle,.remove-pin {background:transparent;color:var(--text-secondary);border:1px solid var(--border-strong);padding:5px 12px;cursor:pointer;font:500 12px var(--font-sans);}
+    .view-options button:nth-child(2) {margin-left:-1px;}
+    .view-options button:last-child {margin-left:12px;}
+    .view-options button[aria-pressed=true],.pin-toggle[aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:var(--accent-glow);z-index:1;}
+    .view-options button:hover,.compare-actions button:hover,.remove-pin:hover,.pin-toggle:hover:enabled {color:var(--text-primary);border-color:var(--accent);}
+    .pin-toggle {min-width:54px;font-size:11px;padding:1px 6px;line-height:16px;}
+    .pin-toggle:disabled {opacity:.5;cursor:default;}
+    .row.read .row-body {opacity:.69;}
+    .row.read:focus-within .row-body {opacity:1;}
+    .row-company {font-size:13px;font-weight:600;color:var(--text-primary);}
+    .row-headline {font-size:14px;font-weight:400;}
+    .row-time,.row-ticker {font-size:11px;}
+    .row-category,.row-tag {font-size:10px;letter-spacing:.035em;}
+    .row-meta-tags {flex-wrap:wrap;}
+    .history-story {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;}
+    .history-story .pin-toggle {padding:5px 8px;}
+    .history-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+    .compare-head time {white-space:nowrap;}
+    .row.pinned .row-body {opacity:1;}
+    .feed-list .row-ticker {font-weight:600;}
+    .view-strip .compare-grid {scrollbar-width:thin;}
+    .row-company,.row-headline,.row-meta-tags {min-width:0;}
+    .row.pinned {outline:1px solid var(--accent);outline-offset:-1px;}
+    .grid.feed-list {grid-template-columns:minmax(0,1fr);gap:0;border-top:1px solid var(--border);}
+    .feed-list .row {padding:0;border-width:0 0 1px 3px;}
+    .feed-list .row-body {padding:9px 10px;display:grid;grid-template-columns:94px minmax(130px,1.15fr) minmax(165px,2fr) minmax(122px,1fr) auto;align-items:center;gap:10px;}
+    .feed-list .row-meta {display:contents;}
+    .feed-list .row-company {grid-column:2;grid-row:1;white-space:normal;overflow-wrap:anywhere;margin:0;}
+    .feed-list .row-headline {grid-column:3;grid-row:1;}
+    .feed-list .row-meta-tags {grid-column:4;grid-row:1;gap:4px;justify-content:flex-end;}
+    .feed-list .row-meta-ctrl {grid-column:5;grid-row:1;justify-content:flex-end;min-width:38px;}
+    .feed-list .row-category {font-weight:500;font-size:11px;letter-spacing:0;text-transform:none;}
+    .feed-list .row-time,.feed-list .row-ticker {font-size:12px;}
+    .feed-list .row-stamp {display:flex;flex-wrap:wrap;align-items:center;gap:5px;grid-row:1;grid-column:1;}
+    .feed-list .row-stamp .row-time {flex-shrink:1;}
+    .feed-list .row-stamp .row-day {flex-basis:100%;}
+    .compare-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--text-secondary);font-size:12px;padding:3px 0 8px;}
+    .compare-actions span {flex:1;min-width:150px;}
+    .compare-actions button {padding:3px 8px;}
+    .compare-grid {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min(282px,92%),1fr);gap:8px;overflow-x:auto;scroll-snap-type:x proximity;}
+    .compare-card {background:var(--bg-card);border:1px solid var(--border-strong);border-top:2px solid var(--accent);min-width:0;display:flex;flex-direction:column;max-height:36vh;scroll-snap-align:start;}
+    .compare-head {display:flex;gap:6px;align-items:center;padding:8px 10px;color:var(--text-secondary);font-size:12px;}
+    .compare-head strong {font-size:14px;color:var(--text-primary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .remove-pin {padding:0 6px;font-size:16px;}
+    .compare-scroll {overflow-y:auto;overscroll-behavior:contain;padding:0 10px 10px;overflow-wrap:anywhere;}
+    .compare-title {font-size:14px;font-weight:500;line-height:1.4;margin:0 0 9px;}
+    .compare-card .expand-label {color:var(--text-secondary);letter-spacing:.04em;font-size:10px;}
+    .compare-card .expand-summary,.compare-card .key-figure {font-size:13px;line-height:1.5;}
+    .compare-card .expand-section {margin-bottom:8px;}
+    .comparing .row {scroll-margin-top:calc(36vh + 168px);}
+    @media (min-width:881px) and (max-width:1040px), (max-width:740px) {
+      .feed-list .row-body {grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;}
+      .feed-list .row-stamp {flex-wrap:wrap;}
+      .compare-head {font-size:11px;}
+      .feed-list .row-stamp .row-day {flex-basis:auto;}
+      .feed-list .row-meta-ctrl {grid-column:2;grid-row:1;}
+      .feed-list .row-company {grid-column:1 / -1;grid-row:2;}
+      .feed-list .row-headline {grid-column:1 / -1;grid-row:3;}
+      .feed-list .row-meta-tags {grid-column:1 / -1;grid-row:4;justify-content:flex-start;}
+    }
+    @media (max-width:880px) {
+      .view-strip.stick {top:calc(var(--toolbar-h) + 45px);}
+      .compare-card {max-height:30svh;}
+      .view-options button {padding:6px 14px;}
+      .pin-toggle {padding:4px 8px;}
+      .feed-header {gap:5px;}
+      .feed-counts {font-size:11px;gap:7px;}
+    }
+    @media (max-height:560px) { .view-strip.stick {position:static;} }
   </style>
 </head>
 <body>
@@ -875,8 +948,47 @@
       );
     }
 
+    function PinButton({ann, pinned, full, toggle}) {
+      const label = (pinned ? "Unpin " : "Pin ") + ann.company;
+      return <button className="pin-toggle" disabled={full && !pinned}
+        aria-pressed={pinned} aria-label={label}
+        title={full && !pinned ? "Remove an announcement to add another" : label}
+        onClick={e=>{e.stopPropagation();toggle(ann);}}>{pinned?"Pinned":"Pin"}</button>;
+    }
+
+    function CompareTray({pins, backendUrl, remove, clear, folded, setFolded}) {
+      return (
+        <section aria-label="Compare announcements">
+          <div className="compare-actions">
+            <span role="status">{pins.length===0 ? "Use Pin on any card or row to compare up to three announcements." :
+              pins.length===3 ? "3 of 3 pinned. Remove one to add another." : pins.length + " of 3 pinned"}</span>
+            {pins.length>0 && <>
+              <button onClick={()=>setFolded(!folded)} aria-expanded={!folded}>{folded?"Expand":"Collapse"}</button>
+              <button onClick={clear}>Clear</button>
+            </>}
+          </div>
+          {pins.length>0 && <div className="compare-grid" style={folded?{display:"none"}:undefined}>
+            {pins.map(a=>(
+              <article key={annId(a)} className="compare-card">
+                <header className="compare-head">
+                  <strong title={a.company}>{a.company}</strong>
+                  <span>{a.ticker}</span>
+                  <time>{a.date_str!==londonTodayStr() ? a.date_str : ""} {a.time}</time>
+                  <button className="remove-pin" aria-label={"Unpin "+a.company} onClick={()=>remove(a)}>&times;</button>
+                </header>
+                <div className="compare-scroll" tabIndex={0} aria-label={a.company+" detail"}>
+                  <h3 className="compare-title">{a.headline}</h3>
+                  <AnnouncementDetail ann={a} backendUrl={backendUrl}/>
+                </div>
+              </article>
+            ))}
+          </div>}
+        </section>
+      );
+    }
+
     function AnnouncementCard({ann, backendUrl, tier, isNew, isFocused, expandStyle, catColorFor,
-                               showRelative, raTargets, readVersion, onFocusRow, onOpenPanel, isPanelOpen}) {
+                               showRelative, raTargets, readVersion, onFocusRow, onOpenPanel, isPanelOpen, list, onPin, pinned, pinFull}) {
       const [expanded, setExpanded] = useState(false);
       const id = annId(ann);
       const [isRead, setIsRead] = useState(() => readStore.has(id));
@@ -902,12 +1014,21 @@
       const isWL = ann.is_watchlist;
       const isRA = tier === "read_across";
       const rowClasses = ["row"];
+      if(pinned) rowClasses.push("pinned");
       if (isWL) rowClasses.push(isRA ? "readacross" : "watchlist");
       if (expanded && !detached) rowClasses.push("expanded");
       if (isRead && !expanded) rowClasses.push("read");
       if (isNew) rowClasses.push("is-new");
       if (isFocused) rowClasses.push("focused");
       const age = showRelative ? relativeAge(ann.time) : null;
+      const stamp=<>
+                <span className="row-new-dot" title="New since your last refresh"/>
+                {earlierDayLabel(ann.date_str) && (
+                  <span className="row-tag row-day" title={`Released ${ann.date_str}, before today`}>{earlierDayLabel(ann.date_str)}</span>
+                )}
+                <span className="row-time">{ann.time}{(age && !earlierDayLabel(ann.date_str)) ? ` · ${age}` : ""}</span>
+                {ann.ticker && <span className={"row-ticker" + (isWL ? (isRA ? " readacross" : " watchlist") : "")}>{ann.ticker}</span>}
+      </>;
 
       return (
         <div
@@ -916,18 +1037,14 @@
           role="button"
           tabIndex={0}
           aria-expanded={detached ? undefined : expanded}
-          onFocus={onFocusRow}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); } }}
+          onFocus={e=>{if(e.target===e.currentTarget) onFocusRow();}}
+          onKeyDown={(e) => { if (e.target===e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.stopPropagation(); e.preventDefault(); activate(); } }}
         >
           <div className="row-body" onClick={activate}>
+            {list && <div className="row-stamp">{stamp}</div>}
             <div className="row-meta">
               <div className="row-meta-tags">
-                <span className="row-new-dot" title="New since your last refresh"/>
-                {earlierDayLabel(ann.date_str) && (
-                  <span className="row-tag row-day" title={`Released ${ann.date_str}, before today`}>{earlierDayLabel(ann.date_str)}</span>
-                )}
-                <span className="row-time">{ann.time}{(age && !earlierDayLabel(ann.date_str)) ? ` · ${age}` : ""}</span>
-                {ann.ticker && <span className={"row-ticker" + (isWL ? (isRA ? " readacross" : " watchlist") : "")}>{ann.ticker}</span>}
+                {!list && stamp}
                 {tier === "core" && <span className="row-tag tier-core">CORE</span>}
                 {isRA && <span className="row-tag tier-ra">R/A</span>}
                 {isRA && raTargets && raTargets.length > 0 && (
@@ -943,6 +1060,7 @@
                 {ann.source_feed && ann.source_feed !== "RNS" && <span className="row-source">{ann.source_feed}</span>}
               </div>
               <div className="row-meta-ctrl">
+                {onPin && <PinButton ann={ann} pinned={pinned} full={pinFull} toggle={onPin}/>}
                 <button className="row-read-btn" onClick={toggleRead} title={isRead ? "Mark as unread" : "Mark as read"}>
                   {isRead ? "\u25CB" : "\u25CF"}
                 </button>
@@ -1066,10 +1184,10 @@
               </div>
 
               <div className="opt-group">
-                <div className="opt-label">Feed density</div>
+                <div className="opt-label">Card columns</div>
                 <Seg value={opts.columns} onChange={v=>setOpt("columns", v)}
                      options={[{v:"auto",l:"Auto"},{v:"1",l:"1 column"},{v:"2",l:"2 columns"}]}/>
-                <div className="opt-hint">A single column keeps the relevance ranking in a clean
+                <div className="opt-hint">Applies in Cards view. A single column keeps the relevance ranking in a clean
                   top-to-bottom order. Auto fits as many columns as the window allows.</div>
               </div>
 
@@ -1758,6 +1876,7 @@
       customColors: {},
       expandStyle: "inline",
       columns: "auto",
+      feedView: "cards",
       showRelative: true,
       flagNew: true,
       showRaMap: true,
@@ -1806,7 +1925,7 @@
         : <div className="int-story">{children}</div>;
     }
 
-    function Markets({backendUrl, refreshTick, announcements, watchlist}) {
+    function Markets({backendUrl, refreshTick, announcements, watchlist, raMap}) {
       const [payload, setPayload] = useState(null);
       const [failed, setFailed] = useState(false);
       const [topic, setTopic] = useState("All");
@@ -1829,6 +1948,18 @@
       const clients = announcements.filter(a => a.is_watchlist && watchlist[a.ticker]?.tier==="core"
         && !["Buyback","Admin","Dealing Disclosure"].includes(a.category));
       const lead = announcements.filter(a => !a.is_watchlist && ["M&A","Trading Update","Fundraise"].includes(a.category));
+      // Group peer disclosures by the clients already linked in Read-across.
+      // Count distinct issuers so several releases from one peer don't inflate breadth.
+      const byClient = new Map();
+      for (const a of announcements) {
+        if (watchlist[a.ticker]?.tier!=="read_across" ||
+            !annCats(a).some(c=>MATERIAL_CATEGORIES.has(c) || c==="Fundraise")) continue;
+        for (const client of raMap[a.ticker] || []) {
+          if (watchlist[client]?.tier!=="core") continue;
+          if (!byClient.has(client)) byClient.set(client, []);
+          byClient.get(client).push(a);
+        }
+      }
       const latest = list => [...list].sort((a,b) => (dateKey(b.date_str)+b.time).localeCompare(dateKey(a.date_str)+a.time)).slice(0,5);
       return <section className="int-view">
         <h2>Markets</h2>
@@ -1843,6 +1974,18 @@
               {!group.length && <p>No matching announcements in the current feed.</p>}
             </div>)}
         </details>
+        {byClient.size>0 && <details>
+          <summary>Peer updates by client · {byClient.size} linked {byClient.size===1?"client":"clients"}</summary>
+          {[...byClient].sort(([a],[b])=>a.localeCompare(b)).map(([client,rows])=>{
+            const count = new Set(rows.map(a=>a.ticker)).size;
+            return <div key={client}>
+              <h3>{watchlist[client].name || client} · {count} {count===1?"peer":"peers"} · Latest five updates</h3>
+              {latest(rows).map(a=><NewsLink key={annId(a)} url={a.url}>
+                <span>{a.date_str} · {a.time}</span><div><b>{a.company} · {a.category}</b>{a.headline}</div>
+              </NewsLink>)}
+            </div>;
+          })}
+        </details>}
         {failed && <p role="alert">Market refresh failed. Showing any previously loaded headlines.</p>}
         {payload && <details>
           <summary>{sources.filter(s=>s.last_success && !bad(s)).length} of {sources.length} sources checked
@@ -1867,8 +2010,9 @@
       </section>;
     }
 
-    function HistoryView({backendUrl, refreshTick}) {
+    function HistoryView({backendUrl, refreshTick, comparison, pins, onPin}) {
       const [q, setQ] = useState("");
+      const [category, setCategory] = useState("");
       const [start, setStart] = useState("");
       const [end, setEnd] = useState("");
       const [offset, setOffset] = useState(0);
@@ -1878,6 +2022,7 @@
         let active=true;
         const timer=setTimeout(async () => {
           const params=new URLSearchParams({q,offset:String(offset)});
+          if(category) params.set("category",category);
           if(start) params.set("start",start);
           if(end) params.set("end",end);
           try {
@@ -1888,24 +2033,38 @@
           } catch(e) { if(active) setFailed(true); }
         },250);
         return ()=>{ active=false; clearTimeout(timer); };
-      }, [backendUrl,q,start,end,offset,refreshTick]);
+      }, [backendUrl,q,category,start,end,offset,refreshTick]);
       const change=setter=>e=>{ setter(e.target.value); setOffset(0); setResult(null); };
       return <section className="int-view">
-        <h2>Announcement history</h2>
+        <div className="view-strip stick">
+          <div className="history-heading"><h2>Announcement history</h2>{comparison.button}</div>
+          {comparison.tray}
+        </div>
         <div className="int-meta">Collected headlines · Up to one year · London dates</div>
         {result?.storage==="sqlite" && <p>Local archive. On Render, history may reset on redeploy unless the file is on a persistent disk.</p>}
         <div className="int-filters">
           <input aria-label="Search history" type="search" maxLength={120} placeholder="Company, ticker or headline" value={q} onChange={change(setQ)}/>
+          <select aria-label="Announcement category" value={category} onChange={change(setCategory)}>
+            <option value="">All categories</option>
+            {ALL_CATEGORIES.map(c=><option key={c}>{c}</option>)}
+          </select>
           <label>From <input type="date" value={start} onChange={change(setStart)}/></label>
           <label>To <input type="date" value={end} onChange={change(setEnd)}/></label>
         </div>
         {failed ? <p role="alert">Could not load the archive. Refresh to try again.</p> :
           start && end && start>end ? <p>Choose an end date on or after the start date.</p> :
           !result ? <p>Searching…</p> : <>
-            {result.rows.map((a,i)=><NewsLink key={i} url={a.url}>
-              <span>{a.day} · {a.time}</span>
-              <div><b>{a.company} · {a.category}</b>{a.headline}</div>
-            </NewsLink>)}
+            {result.rows.map(a=>{
+              const ann = {...a, date_str:a.day.split("-").reverse().join("/")};
+              return <div className="history-story" key={a.day+annId(ann)}>
+                <NewsLink url={a.url}>
+                  <span>{a.day} · {a.time}</span>
+                  <div><b>{a.company} · {a.category}</b>{a.headline}</div>
+                </NewsLink>
+                {onPin && a.url && <PinButton ann={ann} pinned={pins.some(p=>annId(p)===annId(ann))}
+                  full={pins.length>=3} toggle={onPin}/>}
+              </div>;
+            })}
             {!result.rows.length && <div className="empty">No matching announcements in the collected history.</div>}
             <div className="int-filters">
               {offset>0 && <button className="toolbar-btn" onClick={()=>setOffset(offset-100)}>Previous</button>}
@@ -1947,11 +2106,28 @@
         if(merged.expandStyle==="modal") merged.expandStyle="panel";
         return merged;
       });
+      const [comparing,setComparing]=useState(false);
+      const [folded,setFolded]=useState(false);
+      const [pins,setPins]=useState([]);
+      const isList=opts.feedView==="list";
+      const togglePin=a=>{
+        setPins(prev=>prev.some(p=>annId(p)===annId(a))
+          ? prev.filter(p=>annId(p)!==annId(a))
+          : prev.length<3 ? [...prev,a] : prev);
+        setFolded(false);
+      };
+      const comparison = {
+        button: <button aria-pressed={comparing} className="toolbar-btn"
+          onClick={()=>setComparing(c=>!c)}>Compare{pins.length ? " ("+pins.length+")":""}</button>,
+        tray: comparing && <CompareTray pins={pins} backendUrl={backendUrl} remove={togglePin}
+          clear={()=>setPins([])} folded={folded} setFolded={setFolded}/>
+      };
       const [optionsOpen,setOptionsOpen]=useState(false);
       const setOpt=(k,v)=>setOpts(prev=>({...prev,[k]:v}));
       // New-item tracking, read-state bumping, keyboard focus
       const [newIds,setNewIds]=useState(()=>new Set());
       const [readVersion,setReadVersion]=useState(0);
+      const scrollFromKey=useRef(false);
       const [focusedIdx,setFocusedIdx]=useState(-1);
       // A full day is 600 to 1,000 announcements now that pagination captures everything.
       // Rendering them all at once made filtering and typing sluggish, especially on a phone,
@@ -2377,10 +2553,12 @@
             setFocusedIdx(-1);
             return;
           }
-          if(typing || anyModalOpen || tab!=="feed") return;
+          if(typing || anyModalOpen || tab!=="feed" || e.defaultPrevented) return;
+          if(e.key==="Enter" && t?.closest?.("button, a, select, [role=button]")) return;
           if(e.key==="/"){ e.preventDefault(); searchRef.current && searchRef.current.focus(); return; }
           if(e.key==="j"||e.key==="ArrowDown"){
             e.preventDefault();
+            scrollFromKey.current=true;
             setFocusedIdx(i=>{
               const next=Math.min((i<0?-1:i)+1,anns.length-1);
               if(next>=renderLimit-5) setRenderLimit(l=>l+RENDER_BATCH);   // keep the focused row rendered
@@ -2388,7 +2566,7 @@
             });
             return;
           }
-          if(e.key==="k"||e.key==="ArrowUp"){ e.preventDefault(); setFocusedIdx(i=>Math.max((i<0?0:i)-1,0)); return; }
+          if(e.key==="k"||e.key==="ArrowUp"){ e.preventDefault(); scrollFromKey.current=true; setFocusedIdx(i=>Math.max((i<0?0:i)-1,0)); return; }
           if(e.key==="Enter"){
             if(focusedIdx<0||focusedIdx>=anns.length) return;
             e.preventDefault();
@@ -2408,8 +2586,12 @@
       useEffect(()=>{
         if(focusedIdx<0||focusedIdx>=anns.length) return;
         const el=document.getElementById(`row-${annId(anns[focusedIdx])}`);
-        if(el && el.scrollIntoView) el.scrollIntoView({block:"nearest"});
-      },[focusedIdx,anns]);
+        if(scrollFromKey.current && el?.scrollIntoView) {
+          el.scrollIntoView({block:"nearest"});
+          el.focus?.({preventScroll:true});
+        }
+        scrollFromKey.current=false;
+      },[focusedIdx,anns,renderLimit]);
 
       // ── Active filter chips ────────────────────────────────────────────────
       const chipItems = useMemo(()=>{
@@ -2512,7 +2694,7 @@
         </>
       );
 
-      const gridClass = "grid" + (opts.columns==="1" ? " cols-1" : opts.columns==="2" ? " cols-2" : "");
+      const gridClass = "grid" + (comparing?" comparing":"") + (isList ? " feed-list cols-1" : opts.columns==="1" ? " cols-1" : opts.columns==="2" ? " cols-2" : "");
       const visibleAnns = anns.slice(0, renderLimit);
       const remaining = anns.length - visibleAnns.length;
 
@@ -2521,8 +2703,6 @@
           {/* Top status toolbar */}
           {!isMobile ? (
             <div className="toolbar">
-              <span className="brand"><span>h2</span>Radnor</span>
-              <span className="toolbar-tag">RNS Monitor</span>
               <button className={"toolbar-tab" + (tab==="feed"?" active":"")} onClick={()=>setTab("feed")}>Feed</button>
               <button className={"toolbar-tab" + (tab==="markets"?" active":"")} onClick={()=>setTab("markets")}>Markets</button>
               <button className={"toolbar-tab" + (tab==="history"?" active":"")} onClick={()=>setTab("history")}>History</button>
@@ -2554,7 +2734,6 @@
             <>
               <div className="toolbar">
                 {tab==="feed" && <button className="toolbar-icon-btn" onClick={()=>setDrawerOpen(true)} title="Filters">&#9776;</button>}
-                <span className="brand"><span>h2</span>Radnor</span>
                 <span className="toolbar-spacer"/>
                 <button className="toolbar-btn primary" onClick={()=>fetchData(false,false,{force:true})} disabled={false}>{status==="loading"?"...":"Refresh"}</button>
                 <button className="toolbar-icon-btn" onClick={()=>setMenuOpen(!menuOpen)} title="More">&#8942;</button>
@@ -2630,13 +2809,15 @@
               ...((isMobile && panels.length>0) ? {paddingBottom:"78vh"} : {}),
             }}>
               {signedOut && tab!=="feed" && <div className="reconnect">Your sign-in has expired. <a href="/login">Sign in again</a></div>}
-              {tab==="markets" && <Markets backendUrl={backendUrl} refreshTick={lastRefresh} announcements={allAnns} watchlist={watchlist}/>}
-              {tab==="history" && <HistoryView backendUrl={backendUrl} refreshTick={lastRefresh}/>}
+              {tab==="markets" && <Markets backendUrl={backendUrl} refreshTick={lastRefresh} announcements={allAnns} watchlist={watchlist} raMap={raMap}/>}
+              {tab==="history" && <HistoryView backendUrl={backendUrl} refreshTick={lastRefresh}
+                comparison={comparison} pins={pins} onPin={comparing?togglePin:null}/>}
               {tab!=="history" && <Coverage info={coverage}/>}
               {tab==="readacross" && <ReadAcrossView backendUrl={backendUrl} refreshTick={lastRefresh ? lastRefresh.getTime() : 0}/>}
 
               {tab==="feed" && (
                 <>
+                  <div className={"view-strip"+(comparing?" stick":"")}>
                   <div className="feed-header">
                     <div className="feed-counts">
                       <span><strong>{anns.length}</strong> showing</span>
@@ -2654,6 +2835,13 @@
                         </span>
                       )}
                     </div>
+                    <div className="view-options" role="group" aria-label="Feed views">
+                      <button aria-pressed={!isList} onClick={()=>setOpt("feedView","cards")}>Cards</button>
+                      <button aria-pressed={isList} onClick={()=>setOpt("feedView","list")}>List</button>
+                      {comparison.button}
+                    </div>
+                  </div>
+                  {comparison.tray}
                   </div>
 
                   {updateReady && (
@@ -2715,6 +2903,8 @@
                             tier={tier}
                             isNew={opts.flagNew && newIds.has(id)}
                             isFocused={focusedIdx===i}
+                            list={isList} onPin={comparing?togglePin:null}
+                            pinned={comparing && pins.some(p=>annId(p)===id)} pinFull={pins.length>=3}
                             expandStyle={opts.expandStyle}
                             catColorFor={catColorFor}
                             showRelative={opts.showRelative}

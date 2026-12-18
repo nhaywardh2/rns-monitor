@@ -482,6 +482,12 @@ def test_gap_recovery():
           and repeat.headers["x-coverage"] == "stale")
     archive = c.get("/api/history?q=possible%20offer&start=2026-09-28&end=2026-09-28").json()
     check("archived item is searchable", any(r["ticker"] == "BBB" for r in archive["rows"]))
+    offer = next(r for r in archive["rows"] if r["ticker"] == "BBB")
+    for category, expected in [(offer["category"], True), ("Dividend", False)]:
+        filtered = c.get("/api/history", params={"category": category, "q": "possible offer",
+                         "start": offer["day"], "end": offer["day"]}).json()
+        check(f"history category filter for {category}",
+              any(r["ticker"] == "BBB" for r in filtered["rows"]) == expected)
     check("history treats wildcard characters literally", not c.get("/api/history?q=%25").json()["rows"])
 
 

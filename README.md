@@ -5,6 +5,10 @@ The Render build, start command and hosting plan are unchanged.
 
 ## Dashboard
 
+- **Cards** is the default layout. **List** aligns times, issuers and headlines. Switching layouts keeps open rows in place. The browser remembers your layout. Options still offers inline reading and detached panels.
+- **Compare** lets you pin up to three releases across Feed and History. Pins survive searches and tab changes until you clear them or reload the page. Collapse the strip to see more of the feed. On narrow screens swipe across the comparison. Pinning leaves read markers alone. The comparison shows available source summaries and figures with links to the originals.
+- **History** also filters by the primary category, including Fundraise, M&A, Director Dealing, Shareholding and Contract. **Markets** groups relevant peer announcements by linked client using the existing read-across map. Counts are distinct reporting peers in the collected feed, not a measure of sector sentiment.
+
 - **Feed** shows the current London session. A source check and a browser poll have separate timestamps. Partial coverage means that at least one source failed or the archive hit its page limit. A forced refresh retries the collection without clearing earlier items.
 - **Markets** combines a rules-based session briefing with linked headlines from [Bank of England news and statistics](https://www.bankofengland.co.uk/rss), [ONS published releases](https://www.ons.gov.uk/releasecalendar?release-type=type-published), [CMA mergers](https://www.gov.uk/cma-cases?case_type%5B%5D=mergers) and [FCA news](https://www.fca.org.uk/news/rss.xml). No keys are required for those feeds. Search and filter by topic or publisher. Expand the source status for the most recent successful check. Failed sources keep their previous snapshot in memory.
 - **History** searches the RNS headlines collected since installation by ticker, name, headline and date. It keeps up to 365 days of metadata and links. There is no historical backfill. Market snapshots are separate from this archive.

@@ -287,6 +287,46 @@ async function main() {
     check("returning to the live feed retains the rows", doc.querySelectorAll(".row").length === 3);
   }
 
+  {
+    const original = defaultServer({feed:[...BASE_FEED, ann({url:"https://x/extra",ticker:"FTC",
+      company:"Filtronic",is_watchlist:true,category:"Contract",headline:"Further order"})]});
+    const server = (url, opts) => {
+      if (url.includes("/api/readacross")) return res(200,{matrix:{FTC:{PSN:{}}}});
+      if (url.includes("/api/market")) return res(200,{sources:{},stories:[]});
+      if (url.includes("/api/history")) return res(200,{rows:[{day:"2026-01-02",time:"07:00",
+        company:"Persimmon",ticker:"PSN",headline:"Older release",url:"https://x/older",category:"Results"}]});
+      return original(url,opts);
+    };
+    const {doc,window,calls}=boot({server});
+    await wait(350);
+    const click=async el=>{el.click();await wait(100);};
+    check("cards remain the default without a wordmark", !!doc.querySelector(".grid:not(.feed-list)") && !doc.querySelector(".brand"));
+    const rows=doc.querySelectorAll(".row-body");
+    await click(rows[0]); await click(rows[1]); await click(btn(doc,"List"));
+    check("list keeps both open releases", doc.querySelectorAll(".feed-list .row.expanded").length===2);
+    await click(btn(doc,"Compare"));
+    const pinButtons=doc.querySelectorAll(".row .pin-toggle");
+    await click(pinButtons[0]); await click(pinButtons[1]); await click(pinButtons[2]);
+    check("comparison stops at three and does not mark a release read",
+      doc.querySelectorAll(".compare-card").length===3 && pinButtons[3].disabled &&
+      !pinButtons[2].closest(".row").matches(".read,.expanded"));
+    await click(btn(doc,"Collapse"));
+    check("collapse retains comparison", doc.querySelector(".compare-grid").style.display==="none");
+    await click(btn(doc,"Expand")); await click(pinButtons[2]); await click(btn(doc,"Cards"));
+    check("pins survive layout changes", doc.querySelectorAll(".compare-card").length===2);
+    await click(btn(doc,"Markets")); await wait(200);
+    check("two announcements count as one linked peer", /Persimmon . 1 peer . Latest five/.test(text(doc)) && /Further order/.test(text(doc)));
+    await click(btn(doc,"History")); await wait(400);
+    const types=doc.querySelector('[aria-label="Announcement category"]');
+    types.value="Results"; types.dispatchEvent(new window.Event("change",{bubbles:true})); await wait(500);
+    check("archive sends category to server", calls.some(c=>c.url.includes("/api/history?") && c.url.includes("category=Results")));
+    await click(doc.querySelector(".history-story .pin-toggle"));
+    await click(btn(doc,"Feed"));
+    check("older release is pinned beside current ones",doc.querySelectorAll(".compare-card").length===3 && /02\/01\/2026/.test(text(doc)));
+    await click(doc.querySelector(".compare-actions button:last-child"));
+    check("clear releases all comparison slots",!doc.querySelector(".compare-card"));
+  }
+
   let failed = 0;
   for (const [name, ok] of results) { if (!ok) failed++; console.log((ok ? "  ok   " : "  FAIL ") + name); }
   console.log(`\n${results.length - failed}/${results.length} frontend checks passed`);

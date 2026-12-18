@@ -48,14 +48,20 @@ class History:
             db.execute(self.sql("DELETE FROM rns_history WHERE day < ?"),
                        ((today - timedelta(days=365)).isoformat(),))
 
-    def search(self, query, start, end, offset):
+    def search(self, query, start, end, offset, category=""):
         term = "%" + query.strip().lower().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        # Apply the category before pagination so older matches are not missed.
+        params = [start.isoformat(), end.isoformat(), term]
+        statement = """SELECT day, clock, ticker, company, headline, url, category
+            FROM rns_history WHERE day BETWEEN ? AND ?
+            AND LOWER(COALESCE(ticker,'') || ' ' || company || ' ' || headline) LIKE ? ESCAPE '!'"""
+        if category:
+            statement += " AND category = ?"
+            params.append(category)
+        statement += " ORDER BY day DESC, clock DESC, identifier LIMIT 101 OFFSET ?"
+        params.append(offset)
         with self.connection() as db:
-            rows = db.execute(self.sql("""SELECT day, clock, ticker, company, headline, url, category
-                FROM rns_history WHERE day BETWEEN ? AND ?
-                AND LOWER(COALESCE(ticker,'') || ' ' || company || ' ' || headline) LIKE ? ESCAPE '!'
-                ORDER BY day DESC, clock DESC, identifier LIMIT 101 OFFSET ?"""),
-                (start.isoformat(), end.isoformat(), term, offset)).fetchall()
+            rows = db.execute(self.sql(statement), params).fetchall()
         keys = ("day", "time", "ticker", "company", "headline", "url", "category")
         return {"rows": [dict(zip(keys, row)) for row in rows[:100]], "more": len(rows) > 100,
                 "storage": self.backend}

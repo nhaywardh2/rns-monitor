@@ -2126,11 +2126,12 @@ async def market_news():
 
 @app.get("/api/history")
 async def history_search(q: str = Query("", max_length=120), start: Optional[date] = None,
-                         end: Optional[date] = None, offset: int = Query(0, ge=0)):
+                         end: Optional[date] = None, offset: int = Query(0, ge=0),
+                         category: str = Query("", max_length=60)):
     today = today_london()
     try:
         return await asyncio.to_thread(history.search, q, start or today - timedelta(days=365),
-                                       end or today, offset)
+                                       end or today, offset, category)
     except Exception as exc:
         history.error = type(exc).__name__
         return JSONResponse(status_code=503, content={"error": "Archive unavailable. Please retry."})
