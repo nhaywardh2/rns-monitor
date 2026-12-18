@@ -3,6 +3,13 @@ h2Radnor RNS Monitor, web deployment v2.2
 Combined API + Frontend, with optional password gate.
 """
 
+from datetime import timezone
+from functools import lru_cache
+from urllib.parse import urljoin
+from lxml import html as lxml_html
+from fastapi.responses import StreamingResponse
+from market import Market
+from history import History
 import re
 import json
 import asyncio
@@ -71,49 +78,73 @@ def today_london() -> date:
 # Background scraper task handle, populated in the lifespan handler
 _background_task: Optional[asyncio.Task] = None
 
+market = Market()
+_pool = None
+_updates = set()
+
+
+def notify_clients(kind="feed"):
+    for queue in tuple(_updates):
+        if queue.empty():
+            queue.put_nowait(kind)
+
+
+@asynccontextmanager
+async def provider_client():
+    if _pool is not None:
+        yield _pool
+    else:
+        async with httpx.AsyncClient(headers=HEADERS, timeout=30, limits=HTTP_LIMITS,
+                                     follow_redirects=True) as local:
+            yield local
+
+
+def interval():
+    now = datetime.now(_LONDON_TZ)
+    if is_non_trading_day(now.date()) or not 6 <= now.hour < 19:
+        return max(SCRAPE_INTERVAL_SECONDS, 900)
+    return max(1, SCRAPE_INTERVAL_SECONDS)
+
+
 async def _periodic_scrape_loop():
-    """Background loop that scrapes Investegate continuously and keeps the cache warm.
-    Runs immediately on startup, then every SCRAPE_INTERVAL_SECONDS thereafter."""
-    log.info(f"Background scraper starting (interval: {SCRAPE_INTERVAL_SECONDS}s)")
     while True:
         try:
-            # Hard ceiling on scrape duration. A single trickling response can hold
-            # a read alive past the per-request timeout; without this, one hung scrape
-            # holds the scrape lock indefinitely, merges stop, the midnight cache wipe
-            # never runs, and the app serves yesterday's snapshot all morning.
             await asyncio.wait_for(scrape_investegate(), timeout=240)
-            log.info(f"Background scrape complete. Cache has {daily_cache.count} announcements.")
-        except asyncio.TimeoutError:
-            log.error("Background scrape exceeded 240s and was cancelled — will retry next interval.")
-        except asyncio.CancelledError:
-            log.info("Background scraper cancelled — shutting down.")
-            raise
-        except Exception as e:
-            log.exception(f"Background scrape failed: {e}")
-        try:
-            await asyncio.sleep(SCRAPE_INTERVAL_SECONDS)
-        except asyncio.CancelledError:
-            raise
+        except Exception as exc:
+            daily_cache.last_errors = [f"Collection interrupted ({type(exc).__name__})"]
+            daily_cache.complete.clear()
+            notify_clients()
+            log.exception("Background collection failed")
+        await asyncio.sleep(interval())
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """FastAPI lifespan: spin up the background scraper on startup and tear it down on shutdown."""
-    global _background_task
-    _background_task = asyncio.create_task(_periodic_scrape_loop())
-    try:
-        yield
-    finally:
-        if _background_task and not _background_task.done():
-            _background_task.cancel()
-            try:
-                await _background_task
-            except asyncio.CancelledError:
-                pass
+    global _background_task, _pool
+    async with httpx.AsyncClient(headers=HEADERS, timeout=30, follow_redirects=True,
+                                 limits=HTTP_LIMITS) as _pool:
+        _background_task = asyncio.create_task(_periodic_scrape_loop())
+        tasks = [_background_task, asyncio.create_task(market.run(notify_clients))]
+        try:
+            yield
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            _pool = None
+
+
+class FeedCompression(GZipMiddleware):
+    # The pinned Starlette version buffers compressed event streams.
+    async def __call__(self, scope, receive, send):
+        if scope.get("path") == "/api/events":
+            return await self.app(scope, receive, send)
+        return await super().__call__(scope, receive, send)
 
 app = FastAPI(title="h2Radnor RNS Monitor", version="2.2.0", lifespan=lifespan)
 # Compress responses. A full day's feed is roughly 300 KB of JSON and shrinks by an order
 # of magnitude, which matters for Render's bandwidth allowance with tabs polling all day.
-app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(FeedCompression, minimum_size=1024)
 
 # No CORS middleware: the frontend is served same-origin from this app, so
 # cross-origin headers are unnecessary. The previous allow_origins=["*"] with
@@ -609,6 +640,13 @@ class DailyCache:
         self.last_scrape: Optional[datetime] = None
         self.last_errors: list[str] = []
         self.last_stats: dict = {}
+        self.last_success = None
+        self.company_list = None
+        self.company_check = 0
+        self.complete = {}
+        self.archived = {}
+        self.revision = 0
+        self.responses = {}
         self._load()
 
     def _load(self):
@@ -618,10 +656,12 @@ class DailyCache:
                 with open(self.cache_file, "r") as f:
                     data = json.load(f)
                 if data.get("date") == today_london().isoformat():
-                    self.announcements = data.get("announcements", {})
+                    for row in data.get("announcements", {}).values():
+                        key = make_dedup_key(row.get("ticker"), row["company"], row["headline"], row.get("url"))
+                        self.announcements[key] = row
                     self.cache_date = data["date"]
                     return
-            except (json.JSONDecodeError, IOError):
+            except (json.JSONDecodeError, IOError, KeyError, TypeError):
                 pass
         self.announcements = {}
         self.cache_date = today_london().isoformat()
@@ -629,45 +669,45 @@ class DailyCache:
     def _save(self):
         """Save cache to disk."""
         try:
-            with open(self.cache_file, "w") as f:
-                json.dump({
-                    "date": self.cache_date,
-                    "announcements": self.announcements,
-                }, f)
-        except IOError:
-            pass
+            temp = self.cache_file.with_suffix(".tmp")
+            temp.write_text(json.dumps({"date": self.cache_date, "announcements": self.announcements}), encoding="utf-8")
+            temp.replace(self.cache_file)
+        except IOError as exc:
+            log.warning("Daily snapshot write failed: %s", exc)
 
     def _check_date(self):
         """Reset cache at midnight (London time, matching Investegate's date stamps)."""
         today = today_london().isoformat()
         if self.cache_date != today:
             self.announcements = {}
+            self.complete.clear()
+            self.archived.clear()
+            self.responses.clear()
+            self.company_list = None
+            self.last_scrape = self.last_success = None
+            self.last_errors = []
             self.cache_date = today
             self._save()
 
-    def merge(self, new_announcements: list) -> list:
-        """Merge new scrape results into the cache, return the full combined list.
-        First reindexes existing cache entries under the normalised key so any
-        legacy duplicates from earlier scrapes collapse on the next run."""
+    def stage(self, items):
         self._check_date()
-        # Reindex existing entries so old per-company-name keys collapse into URL/ticker-based keys
-        reindexed = {}
-        for v in self.announcements.values():
-            ann = Announcement(**v) if not isinstance(v, Announcement) else v
-            if isinstance(v, dict) and v.get("url"):
-                v["url"] = canonical_url(v["url"])   # entries cached before links were cleaned
-            new_key = make_dedup_key(ann.ticker, ann.company, ann.headline, ann.url)
-            # If two old entries collapse to the same new key, keep the newer one
-            # (we have no timestamp on the dict value, so last write wins)
-            reindexed[new_key] = v
-        self.announcements = reindexed
-        # Now merge in the fresh results — they take precedence over any older copy
-        for ann in new_announcements:
-            key = make_dedup_key(ann.ticker, ann.company, ann.headline, ann.url)
-            self.announcements[key] = ann.model_dump()
+        changed = False
+        for ann in items:
+            key = key_for(ann)
+            row = ann.model_dump()
+            if self.announcements.get(key) != row:
+                self.announcements[key] = row
+                changed = True
+        if changed:
+            self.revision += 1
+            self.responses.clear()
+            notify_clients()
+
+    def merge(self, new_announcements):
+        self.stage(new_announcements)
         self.last_scrape = datetime.now()
         self._save()
-        return [Announcement(**v) for v in self.announcements.values()]
+        return self.get_today()
 
     def get_today(self) -> list:
         """Return cached announcements for TODAY only. This is the serve-time gate:
@@ -694,7 +734,7 @@ class DailyCache:
         return len(self.announcements)
 
 CACHE_FILE = Path(os.environ.get("CACHE_FILE") or Path(__file__).parent / "cache_today.json")
-daily_cache = DailyCache(CACHE_FILE)
+history = History(DATABASE_URL, CACHE_FILE.with_name("rns_history.sqlite3"))
 
 RELEVANT_SECTORS = [
     "travel", "hospitality", "leisure", "hotel", "hostel", "tourism",
@@ -869,6 +909,8 @@ def make_dedup_key(ticker, company, headline, url=None):
     c = re.sub(r'\s+', ' ', c)
     return f"C:{c}|{h}"
 
+daily_cache = DailyCache(CACHE_FILE)
+
 # Word-boundary keyword matching. Naive substring checks caused a family of
 # mis-classifications: "deal" matched "Dealings", "director" matched "Directorate",
 # "nav" matched "Navigator", "ai" matched "chairman", "gold" matched "Goldman Sachs".
@@ -976,7 +1018,7 @@ def regulatory_label(source_cell):
     Returns True, False, or None when the label isn't there."""
     try:
         link = source_cell.find("a")
-        title = (link.get("title") if link else "") or source_cell.get("title") or ""
+        title = (link.get("title") if link is not None else "") or source_cell.get("title") or ""
     except AttributeError:
         return None
     if "(Non-Regulatory)" in title:
@@ -1413,63 +1455,19 @@ def parse_shareholding_summary(summary_text: str) -> dict:
         if holder_match2:
             result["holder"] = holder_match2.group(1).strip()
 
-    # Extract new percentage — "now standing at X%" or "total voting rights...X%"
-    new_pct_match = re.search(r'(?:now\s+standing\s+at|total.*?(?:voting\s+rights|holding).*?)\s+([\d.]+)%', summary_text, re.IGNORECASE)
-    if new_pct_match:
-        try:
-            result["new_pct"] = float(new_pct_match.group(1))
-        except ValueError:
-            pass
-
-    # If that didn't work, try finding any percentage patterns
-    if result["new_pct"] is None:
-        all_pcts = re.findall(r'([\d.]+)%', summary_text)
-        if all_pcts:
-            try:
-                result["new_pct"] = float(all_pcts[0])
-            except ValueError:
-                pass
-
-    # Extract old/previous percentage — "decrease from X%" or "previous...X%" or "from...X%"
-    old_pct_match = re.search(r'(?:previous|prior|from|decrease from|increase from).*?([\d.]+)%', summary_text, re.IGNORECASE)
-    if old_pct_match:
-        try:
-            result["old_pct"] = float(old_pct_match.group(1))
-        except ValueError:
-            pass
-
-    # If we didn't find old_pct with the above, try the second percentage in the text
-    if result["old_pct"] is None and result["new_pct"] is not None:
-        all_pcts = re.findall(r'([\d.]+)%', summary_text)
-        pct_floats = []
-        for p in all_pcts:
-            try:
-                pct_floats.append(float(p))
-            except ValueError:
-                continue
-        # The second distinct percentage is likely the old one
-        for p in pct_floats:
-            if p != result["new_pct"]:
-                result["old_pct"] = p
-                break
-
-    # Determine direction
-    text_lower = summary_text.lower()
-    if any(w in text_lower for w in ["decrease", "reduced", "fallen", "disposed", "sold"]):
-        result["direction"] = "decrease"
-    elif any(w in text_lower for w in ["increase", "raised", "acquired", "bought", "purchased"]):
-        result["direction"] = "increase"
-    elif result["new_pct"] is not None and result["old_pct"] is not None:
-        if result["new_pct"] > result["old_pct"]:
-            result["direction"] = "increase"
-        elif result["new_pct"] < result["old_pct"]:
-            result["direction"] = "decrease"
-        else:
-            result["direction"] = "unchanged"
-
-    # Calculate change
-    if result["new_pct"] is not None and result["old_pct"] is not None:
-        result["change_pp"] = round(result["new_pct"] - result["old_pct"], 4)
+    # A threshold or an instrument component is not a previous holding.
+    movement = re.search(r'\bfrom\s+(\d+(?:\.\d+)?)\s*%\s+to\s+(\d+(?:\.\d+)?)\s*%',
+                         summary_text, re.I)
+    if movement:
+        old, new = map(float, movement.groups())
+    else:
+        current = re.search(r'\b(?:now (?:stands|standing) at|now holds|new holding of)\s+(\d+(?:\.\d+)?)\s*%', summary_text, re.I)
+        previous = re.search(r'\b(?:previous(?:ly)?|prior)(?: holding)?(?: of| was| at)?\s+(\d+(?:\.\d+)?)\s*%', summary_text, re.I)
+        old = float(previous[1]) if previous else None
+        new = float(current[1]) if current else None
+    if old is not None and new is not None and max(old, new) <= 100:
+        result.update(old_pct=old, new_pct=new, change_pp=round(new - old, 4),
+                      direction="increase" if new > old else "decrease" if new < old else "unchanged")
 
     # Extract voting rights count
     vr_match = re.search(r'([\d,]+)\s+voting\s+rights', summary_text, re.IGNORECASE)
@@ -1503,60 +1501,12 @@ def _is_investegate_url(url: str) -> bool:
 _URL_GUARD_MSG = "URL must be an investegate.co.uk announcement link"
 
 async def fetch_shareholding_detail(url: str) -> ShareholdingDetail:
-    """Fetch a TR-1/Holdings announcement and parse the AI summary for structured data."""
-    if not _is_investegate_url(url):
-        return ShareholdingDetail(
-            url=url, company="", fetched_at=datetime.now().isoformat(),
-            error=_URL_GUARD_MSG,
-        )
-    async with httpx.AsyncClient(headers=HEADERS, timeout=30.0, follow_redirects=True) as client:
-        try:
-            resp = await client.get(url)
-            resp.raise_for_status()
-        except httpx.HTTPError as e:
-            return ShareholdingDetail(
-                url=url, company="", fetched_at=datetime.now().isoformat(),
-                error=f"Failed to fetch: {e}"
-            )
+    detail = await get_rns_detail(url)
+    summary = detail.ai_summary
+    return ShareholdingDetail(url=url, company=detail.company, fetched_at=detail.fetched_at,
+                              summary=summary, **parse_shareholding_summary(summary or ""),
+                              error=detail.error or (None if summary else "Could not find AI summary on page"))
 
-        soup = BeautifulSoup(resp.text, "html.parser")
-
-        # Extract company from the Companies section links
-        company = ""
-        companies_section = soup.find("h2", string=re.compile(r"Companies", re.IGNORECASE))
-        if companies_section:
-            next_links = companies_section.find_all_next("a", href=re.compile(r'/company/'))
-            for link in next_links:
-                text = link.get_text(strip=True)
-                if text and "Factsheet" not in text and len(text) > 3:
-                    company = text
-                    break
-        if not company:
-            for link in soup.select("a[href*='/company/']"):
-                text = link.get_text(strip=True)
-                if text and "Factsheet" not in text and len(text) > 3:
-                    company = text
-                    break
-
-        # Extract the AI summary using the shared helper
-        summary_text = extract_ai_summary(soup) or ""
-
-        parsed = parse_shareholding_summary(summary_text)
-
-        return ShareholdingDetail(
-            url=url,
-            company=company,
-            holder=parsed["holder"],
-            new_pct=parsed["new_pct"],
-            old_pct=parsed["old_pct"],
-            direction=parsed["direction"],
-            change_pp=parsed["change_pp"],
-            voting_rights=parsed["voting_rights"],
-            date_of_change=parsed["date_of_change"],
-            summary=summary_text if summary_text else None,
-            fetched_at=datetime.now().isoformat(),
-            error="Could not find AI summary on page" if not summary_text else None,
-        )
 
 
 
@@ -1617,7 +1567,7 @@ async def fetch_announcement_detail(url: str) -> DetailResponse:
             key_figures=[], fetched_at=datetime.now().isoformat(),
             error=_URL_GUARD_MSG,
         )
-    async with httpx.AsyncClient(headers=HEADERS, timeout=30.0, follow_redirects=True) as client:
+    async with provider_client() as client:
         try:
             resp = await client.get(url)
             resp.raise_for_status()
@@ -1852,390 +1802,210 @@ _SCRAPE_FRESHNESS_SECONDS = 60
 HTTP_LIMITS = httpx.Limits(max_connections=10, max_keepalive_connections=10)
 COMPANY_PAGE_CONCURRENCY = int(os.environ.get("COMPANY_PAGE_CONCURRENCY", "6"))
 
+def parse_listing(content, url, page, window, company=None):
+    """Read each document once. Company pages split date and time into separate cells."""
+    doc = lxml_html.fromstring(content)
+    items, dates, rows = [], [], 0
+    for tr in doc.iter("tr"):
+        cells = tr.findall("td")
+        if len(cells) < 4:
+            continue
+        rows += 1
+        date_text, second, third, headline = (" ".join(c.text_content().split()) for c in cells[:4])
+        day = parse_announcement_date(date_text)
+        dates.append(day)
+        if day not in window:
+            continue
+        clock = parse_investegate_time(date_text + " " + second if company else date_text)
+        link = cells[3].find(".//a[@href]")
+        href = canonical_url(link.get("href")) if link is not None else None
+        if href and not _is_investegate_url(href):
+            href = None
+        if company:
+            ticker, name, code = company
+            if href and f"--{code.lower()}/" not in href.lower():
+                continue
+            source = third or "RNS"
+            for supplier in ("gnw", "ukn", "prn", "mfn", "eqs"):
+                if f"/{supplier}/" in (href or "").lower():
+                    source = supplier.upper()
+        else:
+            name = clean_company_name(third)
+            ticker, source = extract_ticker(name), second
+        if not (clock and name and headline):
+            continue
+        regulatory = regulatory_label(cells[2 if company else 1])
+        category, tags = classified(headline, source, regulatory)
+        items.append(Announcement(
+            time=clock, date_str=day.strftime("%d/%m/%Y"), company=name, ticker=ticker,
+            headline=headline, category=category, tags=tags, url=href, source_feed=source,
+            is_regulatory=regulatory, is_watchlist=ticker in WATCHLIST,
+            sector_relevant=bool(company) or is_sector_relevant(name, headline),
+            source="investegate-company" if company else "investegate"))
+    nxt = None
+    if not company:
+        for el in doc.iter("a"):
+            target = el.get("href", "")
+            match = re.search(r"[?&]page=(\d+)", target)
+            if match and int(match[1]) == page + 1:
+                candidate = urljoin(url, target).replace("http://", "https://", 1)
+                if _is_investegate_url(candidate):
+                    nxt = candidate
+                    break
+    old = bool(dates) and all(d is not None and d < min(window) for d in dates)
+    broken = bool(rows and not any(dates)) or (not rows and not doc.xpath("//table"))
+    return items, rows, nxt, old, broken
+
+
+def key_for(ann):
+    return make_dedup_key(ann.ticker, ann.company, ann.headline, ann.url)
+
+
 async def scrape_investegate(force: bool = False):
-  async with _scrape_lock:
-    # Freshness check INSIDE the lock: several requests arriving on a cold start
-    # (the frontend fires /api/rns and /api/readacross together) queue on the lock,
-    # and without this check each would run its own full scrape back to back.
-    # Whoever queued behind a scrape that just finished gets the fresh cache instead.
-    # force=True (hard refresh) always scrapes.
-    if not force and daily_cache.last_scrape is not None:
-        age = (datetime.now() - daily_cache.last_scrape).total_seconds()
-        if age < _SCRAPE_FRESHNESS_SECONDS:
+    async with _scrape_lock:
+        daily_cache._check_date()
+        last = daily_cache.last_scrape
+        if not force and last and (datetime.now() - last).total_seconds() < min(
+                SCRAPE_INTERVAL_SECONDS, _SCRAPE_FRESHNESS_SECONDS):
             cached = daily_cache.get_today()
             return cached, len(cached), list(daily_cache.last_errors)
-    errors = []
-    raw = []
-    seen_keys = set()  # For deduplication
+        async with provider_client() as client:
+            return await collect(client, force)
+
+
+async def collect(client, force):
     started = time.monotonic()
-    # Per-source diagnostics, exposed at /api/health so a missed announcement can be
-    # traced to the page that should have caught it.
-    source_stats: dict[str, dict] = {}
+    window = set(trading_window())
+    base = "https://www.investegate.co.uk"
+    paged = [base + "/today-announcements/" + d.isoformat() for d in sorted(window, reverse=True)]
+    paged.append(base + "/category/mergers-acquisitions-and-disposals")
+    singles = [base + "/" + p for p in ("", "ftse100", "ftse250", "aim", "aquis", "techmark")]
+    known = set(daily_cache.announcements)
+    errors, stats, incoming = [], {}, {}
+    company_failed = []
+    semaphore = asyncio.Semaphore(COMPANY_PAGE_CONCURRENCY)
 
-    # Investegate caps each page at 50 rows (JS-driven "Show 100/200/300" doesn't work via HTTP).
-    # Fix: scrape multiple index pages in parallel and deduplicate.
-    # Paginated sources. Each is followed page by page (see fetch_paginated) so the
-    # 50-row cap no longer loses announcements. One archive per day in the session,
-    # so on a Monday the weekend's releases are swept too.
-    paginated_sources = [
-        d.strftime("https://www.investegate.co.uk/today-announcements/%Y-%m-%d")
-        for d in trading_window()
-    ]
-    # Investegate's own Mergers, Acquisitions and Disposals category. Low volume and
-    # high signal, and it spans several days, so it catches takeover statements for
-    # companies that are on no index page we read.
-    paginated_sources.append("https://www.investegate.co.uk/category/mergers-acquisitions-and-disposals")
-
-    pages_to_scrape = [
-        "https://www.investegate.co.uk/",
-        "https://www.investegate.co.uk/ftse100",
-        "https://www.investegate.co.uk/ftse250",
-        "https://www.investegate.co.uk/aim",
-        "https://www.investegate.co.uk/aquis",
-        "https://www.investegate.co.uk/techmark",
-    ]
-
-    def parse_rows(html_text):
-        """Parse announcement rows from an Investegate HTML page.
-        Returns (results, table_row_count) — the count of 4-cell table rows seen,
-        parsed or not, so the caller can tell an empty feed from broken markup."""
-        results = []
-        table_rows = 0
-        soup = BeautifulSoup(html_text, "html.parser")
-        for row in soup.find_all("tr"):
-            cells = row.find_all("td")
-            if len(cells) < 4:
+    def publish(items):
+        additions = []
+        for a in items:
+            key = key_for(a)
+            if key in incoming:
                 continue
-            table_rows += 1
+            prior = daily_cache.announcements.get(key)
+            if prior and a.headline.endswith(TRUNCATION_MARKERS) and not prior["headline"].endswith(TRUNCATION_MARKERS):
+                a.headline = prior["headline"]
+                a.category, tags = classified(a.headline, a.source_feed, a.is_regulatory)
+                a.tags = list(tags)
+            incoming[key] = a
+            additions.append(a)
+        daily_cache.stage(additions)
+        return len(additions)
+
+    async def fetch(url, company=False):
+        for attempt in range(2):
             try:
-                time_raw = cells[0].get_text(strip=True)
-                ann_date = in_window(time_raw)
-                if ann_date is None:
-                    continue
-                time_display = parse_investegate_time(time_raw)
-                if not time_display:
-                    continue
-                source_feed = cells[1].get_text(strip=True)
-                regulatory = regulatory_label(cells[1])
-                company_name = clean_company_name(cells[2].get_text(strip=True))
-                if not company_name:
-                    continue
-                ticker = extract_ticker(company_name)
-                headline_cell = cells[3]
-                headline = headline_cell.get_text(strip=True)
-                if not headline:
-                    continue
-                link_tag = headline_cell.find("a", href=True)
-                url = None
-                if link_tag:
-                    href = link_tag["href"]
-                    url = canonical_url(href)
+                if company:
+                    async with semaphore:
+                        response = await client.get(url)
+                else:
+                    response = await client.get(url)
+                response.raise_for_status()
+                return response.text
+            except httpx.HTTPError as exc:
+                if attempt or (isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500):
+                    raise
+                await asyncio.sleep(1)
 
-                # Dedup key: URL-based (ticker / normalised-name fallback) so the same
-                # announcement scraped from multiple sources collapses to one row
-                dedup_key = make_dedup_key(ticker, company_name, headline, url)
-                if dedup_key in seen_keys:
-                    continue
-                seen_keys.add(dedup_key)
+    async def listing(source):
+        st = stats[source] = dict(pages=0, rows_in_session=0, table_rows=0, ok=True, error=None)
+        url = source
+        # A checkpoint is earned only by successfully walking the archive. Pop it
+        # before the first await so a cancellation cannot leave a false checkpoint.
+        checkpoint = daily_cache.complete.pop(source, None)
+        shortcut = checkpoint is not None and started - checkpoint < 3600
+        try:
+            for page in range(1, MAX_LISTING_PAGES + 1):
+                st["pages"] += 1
+                content = await fetch(url)
+                items, rows, nxt, old, broken = parse_listing(content, url, page, window)
+                st["table_rows"] += rows
+                st["rows_in_session"] += len(items)
+                publish(items)
+                if broken or (source in paged and rows and not items and not old):
+                    raise ValueError("Unrecognised announcement table or date")
+                if source not in paged or old or not nxt:
+                    daily_cache.complete[source] = started
+                    return
+                if shortcut and items and all(key_for(a) in known for a in items):
+                    daily_cache.complete[source] = checkpoint
+                    return
+                url = nxt
+                await asyncio.sleep(0.3)
+            raise ValueError("Archive page limit reached")
+        except Exception as exc:
+            st.update(ok=False, error=str(exc)[:160])
+            errors.append(f"Failed: {url} ({st['error']})")
 
-                results.append(Announcement(
-                    time=time_display, company=company_name, ticker=ticker,
-                    headline=headline, category=categorise(headline, source_feed, regulatory), url=url,
-                    source_feed=source_feed, is_regulatory=regulatory,
-                    is_watchlist=ticker in WATCHLIST if ticker else False,
-                    sector_relevant=is_sector_relevant(company_name, headline),
-                    source="investegate", date_str=ann_date.strftime("%d/%m/%Y"),
-                ))
-            except (IndexError, AttributeError):
-                continue
-        return results, table_rows
+    async def company_page(ticker, name, code):
+        url = f"{base}/company/{code}"
+        try:
+            content = await fetch(url, True)
+            items, _, _, _, broken = parse_listing(content, url, 1, window, (ticker, name, code))
+            if broken:
+                raise ValueError("Unrecognised company page")
+            return publish(items)
+        except Exception as exc:
+            errors.append(f"Company page {ticker}: {str(exc)[:120]}")
+            company_failed.append(code)
+            return 0
 
-    # Fetch all pages in parallel
-    index_rows_parsed = 0
-    index_table_rows = 0
-    pages_ok = 0
-    async with httpx.AsyncClient(headers=HEADERS, timeout=30.0, follow_redirects=True,
-                                 limits=HTTP_LIMITS) as client:
-        async def fetch_page(url):
-            # One retry after a short pause — a single transient blip on the
-            # today-archive page (the richest source) otherwise loses most of a
-            # refresh cycle. Deliberately no more than one: retry storms are a
-            # bigger IP-block risk than a thin cycle the daily cache papers over.
-            last_err = None
-            for attempt in (1, 2):
-                try:
-                    resp = await client.get(url)
-                    resp.raise_for_status()
-                    return url, resp.text, None
-                except httpx.HTTPError as e:
-                    last_err = str(e)
-                    if attempt == 1:
-                        await asyncio.sleep(1.0)
-            return url, None, last_err
-
-        # URLs already in today's cache. A paginated sweep stops at the first page whose
-        # rows are all known, because pages run newest first and everything deeper is
-        # older and already held. In steady state that is usually page 1 only. After a
-        # restart the cache is empty, so the sweep runs deep and rebuilds the whole day,
-        # which is what stops announcements disappearing after a Render spin-down.
-        known_urls = {canonical_url(v.get("url")) for v in daily_cache.announcements.values() if v.get("url")}
-
-        def row_urls(html_text):
-            """(in-session URLs, total announcement rows) for a page, with no side effects.
-            Builds URLs exactly as parse_rows does, so they compare against the cache."""
-            urls = set()
-            total = 0
-            soup = BeautifulSoup(html_text, "html.parser")
-            for row in soup.find_all("tr"):
-                cells = row.find_all("td")
-                if len(cells) < 4:
-                    continue
-                total += 1
-                if in_window(cells[0].get_text(strip=True)) is None:
-                    continue
-                link = cells[3].find("a", href=True)
-                if link:
-                    href = link["href"]
-                    urls.add(canonical_url(href))
-            return urls, total
-
-        def next_page_url(html_text, current):
-            """Follow only pagination links Investegate actually emits (?page=N)."""
-            soup = BeautifulSoup(html_text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                m = re.search(r'[?&]page=(\d+)', a["href"])
-                if m and int(m.group(1)) == current + 1:
-                    href = a["href"]
-                    if href.startswith("/"):
-                        href = "https://www.investegate.co.uk" + href
-                    return href.replace("http://", "https://", 1)
-            return None
-
-        async def fetch_paginated(base_url):
-            """Fetch a listing page by page. Returns a list of (url, html, err)."""
-            out = []
-            url, page = base_url, 1
-            while url and page <= MAX_LISTING_PAGES:
-                got = await fetch_page(url)
-                out.append(got)
-                _, html_text, err = got
-                if err or not html_text:
-                    break
-                # Must NOT call parse_rows here: it records rows in the shared seen_keys
-                # dedup set, so the results loop below would then treat every row on this
-                # page as a duplicate and drop it. row_urls is read-only.
-                page_urls, page_total = row_urls(html_text)
-                # Listings run newest first, so either condition means everything deeper
-                # is older than what we already have:
-                #  - every in-session row on this page is already cached, or
-                #  - the page has rows but none from the current session. Without this,
-                #    a multi-day listing such as the M&A category walked its entire
-                #    history (all MAX_LISTING_PAGES pages) whenever one new item appeared.
-                if page_urls and page_urls <= known_urls:
-                    break
-                if page_total and not page_urls:
-                    break
-                url = next_page_url(html_text, page)
-                page += 1
-                if url:
-                    await asyncio.sleep(0.3)   # be polite between pages
-            return out
-
-        single = asyncio.gather(*[fetch_page(u) for u in pages_to_scrape])
-        paged = asyncio.gather(*[fetch_paginated(u) for u in paginated_sources])
-        single_results, paged_results = await asyncio.gather(single, paged)
-        # (source, url, html, err). A paginated source contributes one entry per page.
-        results = [(r[0], *r) for r in single_results]
-        for base, group in zip(paginated_sources, paged_results):
-            results += [(base, *r) for r in group]
-
-        for source, url, html, err in results:
-            st = source_stats.setdefault(source, {"pages": 0, "rows_in_session": 0, "ok": True, "error": None})
-            st["pages"] += 1
-            if err:
-                errors.append(f"Failed: {url} — {err}")
-                st["ok"] = False
-                st["error"] = err[:160]
-                continue
-            pages_ok += 1
-            page_rows, table_rows = parse_rows(html)
-            st["rows_in_session"] += len(page_rows)
-            index_rows_parsed += len(page_rows)
-            index_table_rows += table_rows
-            raw.extend(page_rows)
-
-    # Loud failure when the scrape silently breaks: a markup or date-format change
-    # at Investegate produces zero rows from healthy HTTP 200s, indistinguishable
-    # in the UI from a quiet news day. Two signatures:
-    #  - pages fetched fine but NO 4-cell table rows anywhere → markup changed
-    #  - table rows present but none matched today's date after the RNS day has
-    #    started (07:30 London) → date format likely changed
-    # Before 07:30 the second case is normal (tables still show yesterday), so
-    # the time condition avoids a false alarm every early morning.
-    if pages_ok > 0 and index_rows_parsed == 0:
-        if index_table_rows == 0:
-            errors.append(
-                f"Parser warning: {pages_ok} index pages fetched but no announcement "
-                f"table rows found — Investegate markup may have changed"
-            )
+    await asyncio.gather(*(listing(s) for s in paged + singles))
+    if not incoming and not any(s["table_rows"] for s in stats.values()):
+        errors.append("Parser warning: no announcement rows found")
+    elif not incoming and datetime.now(_LONDON_TZ).time().isoformat() >= "07:30" and not is_non_trading_day(today_london()):
+        errors.append("Parser warning: no matching announcements in this session")
+    # Slow secondary checks never hold back publication of the archive.
+    companies = [(t, info["name"], code) for t, info in WATCHLIST.items() for code in company_codes(t)]
+    now = datetime.now(_LONDON_TZ)
+    busy = 6 <= now.hour < 9 or 16 <= now.hour < 18
+    check_gap = 0 if busy else 600
+    verify = (force or errors or daily_cache.company_list != companies
+              or started - daily_cache.company_check >= check_gap)
+    if verify:
+        counts = await asyncio.gather(*(company_page(*c) for c in companies))
+        if not company_failed:
+            daily_cache.company_list = companies
+            daily_cache.company_check = started
         else:
-            now_london = datetime.now(_LONDON_TZ) if _LONDON_TZ else datetime.now()
-            if (now_london.hour, now_london.minute) >= (7, 30):
-                errors.append(
-                    f"Parser warning: {index_table_rows} table rows seen but none matched "
-                    f"today's date — Investegate date format may have changed"
-                )
+            daily_cache.company_list = None
+        stats["company_pages"] = dict(requested=len(companies), failed=sorted(set(company_failed)),
+                                      rows_in_session=sum(counts), checked_at=now.isoformat())
+    else:
+        stats["company_pages"] = {**daily_cache.last_stats.get("sources", {}).get("company_pages", {}),
+                                  "requested": 0, "skipped": True}
 
-    # Supplement with direct company-page fetches for watchlist companies.
-    # This catches announcements from smaller companies that don't appear on
-    # any of the seven index pages (FTSE 100 / 250 / AIM / Aquis / techMark / homepage / today).
-    # Pure HTML parsing — no XML/RSS/lxml dependency, no silent failures.
-    #
-    # Investegate company pages use a 4-column table:
-    # Cell 0: Date (e.g. "17 Apr 2026")
-    # Cell 1: Time (e.g. "07:00 AM")
-    # Cell 2: Source (e.g. "RNS")
-    # Cell 3: Announcement (with link)
-    # Company pages are fetched at most COMPANY_PAGE_CONCURRENCY at a time. Firing all 46
-    # at Investegate in the same instant every two minutes invites rate limiting.
-    company_sem = asyncio.Semaphore(COMPANY_PAGE_CONCURRENCY)
-    company_failed: list[str] = []
-    async with httpx.AsyncClient(headers=HEADERS, timeout=30.0, follow_redirects=True,
-                                 limits=HTTP_LIMITS) as client:
-        async def get_company_page(page_url):
-            """One retry, as for index pages: a single blip otherwise drops a watchlist
-            company from the whole cycle."""
-            for attempt in (1, 2):
-                try:
-                    async with company_sem:
-                        resp = await client.get(page_url)
-                    if resp.status_code >= 500 and attempt == 1:
-                        await asyncio.sleep(1.0)
-                        continue
-                    return resp
-                except httpx.HTTPError:
-                    if attempt == 2:
-                        raise
-                    await asyncio.sleep(1.0)
-
-        async def fetch_company_page(ticker, info, code=None):
-            # `code` is the Investegate company code whose page is fetched. It differs
-            # from `ticker` only for aliased companies (see TICKER_ALIASES).
-            code = code or ticker
-            found = []
-            try:
-                # Investegate company pages: e.g. https://www.investegate.co.uk/company/NRR
-                # Tickers with trailing dot (TW., JD., JET2 etc.) are kept as-is — the dot
-                # is part of the LSE symbol and Investegate URL slugs preserve it.
-                page_url = f"https://www.investegate.co.uk/company/{code}"
-                resp = await get_company_page(page_url)
-                if resp.status_code != 200:
-                    errors.append(f"Company page {ticker}: HTTP {resp.status_code}")
-                    company_failed.append(code)
-                    return found
-                soup = BeautifulSoup(resp.text, "html.parser")
-
-                for row in soup.find_all("tr"):
-                    cells = row.find_all("td")
-                    if len(cells) < 4:
-                        continue
-                    try:
-                        date_raw = cells[0].get_text(strip=True)
-                        time_raw = cells[1].get_text(strip=True)
-                        source_feed = cells[2].get_text(strip=True) or "RNS"
-                        regulatory = regulatory_label(cells[2])
-                        headline_cell = cells[3]
-
-                        # Filter to today's announcements only
-                        row_date = in_window(date_raw)
-                        if row_date is None:
-                            continue
-
-                        # Parse time — combine date and time so existing helper recognises the format
-                        combined = f"{date_raw} {time_raw}"
-                        time_display = parse_investegate_time(combined)
-                        if not time_display:
-                            continue
-
-                        headline = headline_cell.get_text(strip=True)
-                        if not headline:
-                            continue
-
-                        link_tag = headline_cell.find("a", href=True)
-                        url = None
-                        if link_tag:
-                            href = link_tag["href"]
-                            url = canonical_url(href)
-
-                        # Defensive: only keep rows whose URL slug contains this ticker.
-                        # Stops cross-referenced "related announcements" sneaking in.
-                        if url:
-                            url_lower = url.lower()
-                            ticker_slug = code.lower()
-                            if f"--{ticker_slug}/" not in url_lower:
-                                continue
-
-                        dedup_key = make_dedup_key(ticker, info['name'], headline, url)
-                        if dedup_key in seen_keys:
-                            continue
-                        seen_keys.add(dedup_key)
-
-                        # Detect non-RNS source feeds from URL pattern (overrides cell text if URL is more specific)
-                        sf = source_feed
-                        if url:
-                            url_lower = url.lower()
-                            if "/gnw/" in url_lower: sf = "GNW"
-                            elif "/ukn/" in url_lower: sf = "UKN"
-                            elif "/prn/" in url_lower: sf = "PRN"
-                            elif "/mfn/" in url_lower: sf = "MFN"
-                            elif "/eqs/" in url_lower: sf = "EQS"
-
-                        found.append(Announcement(
-                            time=time_display, company=info["name"], ticker=ticker,
-                            headline=headline, category=categorise(headline, sf, regulatory), url=url,
-                            source_feed=sf, is_regulatory=regulatory, is_watchlist=True, sector_relevant=True,
-                            source="investegate-company", date_str=row_date.strftime("%d/%m/%Y"),
-                        ))
-                    except (IndexError, AttributeError):
-                        continue
-            except Exception as e:
-                errors.append(f"Company page {ticker}: {type(e).__name__}: {str(e)[:100]}")
-                company_failed.append(code)
-            return found
-
-        company_results = await asyncio.gather(
-            *[fetch_company_page(t, i, code) for t, i in WATCHLIST.items() for code in company_codes(t)]
-        )
-        for company_anns in company_results:
-            raw.extend(company_anns)
-
-        titles_resolved = await resolve_truncated_headlines(raw, client)
-
-    source_stats["company_pages"] = {
-        "requested": sum(len(company_codes(t)) for t in WATCHLIST),
-        "failed": sorted(set(company_failed)),
-        "rows_in_session": sum(len(x) for x in company_results),
-    }
-
-    total_raw = len(raw)
-
-    # Merge with daily cache — preserves earlier announcements that fell off index pages
-    all_today = daily_cache.merge(raw)
-    total_cached = len(all_today)
-
-    # Persist errors on the cache so /api/rns can surface them between background scrapes
+    # Include unresolved titles from deeper pages until each has been revisited.
+    candidates = [a for a in daily_cache.get_today() if a.headline.endswith(TRUNCATION_MARKERS)]
+    resolved = await resolve_truncated_headlines(candidates, client)
+    for a in candidates:
+        a.category, tags = classified(a.headline, a.source_feed, a.is_regulatory)
+        a.tags = list(tags)
+    daily_cache.stage(candidates)
+    daily_cache.last_scrape = datetime.now()
     daily_cache.last_errors = errors
+    if not errors:
+        daily_cache.last_success = datetime.now(timezone.utc)
     daily_cache.last_stats = {
-        "finished_at": datetime.now().isoformat(),
+        "finished_at": datetime.now(timezone.utc).isoformat(),
         "duration_seconds": round(time.monotonic() - started, 1),
         "session_days": [d.isoformat() for d in trading_window()],
-        "rows_scraped": total_raw,
-        "cached_total": total_cached,
-        "truncated_headlines_resolved": titles_resolved,
-        "sources": source_stats,
+        "rows_scraped": len(incoming), "cached_total": daily_cache.count,
+        "truncated_headlines_resolved": resolved, "sources": stats,
     }
-
-    return all_today, total_cached, errors
+    notify_clients()
+    daily_cache._save()
+    await archive_changes()
+    return daily_cache.get_today(), daily_cache.count, errors
 
 # Categories excluded from the default feed (watchlist company announcements in these
 # categories are always kept). Keeps the morning feed focused on material news.
@@ -2305,6 +2075,12 @@ def categorise_with_tags(headline, source_feed="RNS", regulatory=None):
     extras = sorted((c for c in found if c != main and c in EXTRA_TAG_CATEGORIES), key=_importance)
     return main, extras[:_MAX_EXTRA_TAGS]
 
+@lru_cache(maxsize=8192)
+def classified(headline, source, regulatory):
+    category, tags = categorise_with_tags(headline, source, regulatory)
+    return category, tuple(tags)
+
+
 def apply_live_watchlist(anns):
     """Recompute is_watchlist against the CURRENT watchlist at serve time.
     The flag is set when an announcement is first scraped, so a company added to the
@@ -2318,10 +2094,78 @@ def apply_live_watchlist(anns):
         a.is_watchlist = bool(a.ticker) and a.ticker in WATCHLIST
         # Categories are recomputed too, so a change to the rules applies to everything
         # already in today's cache on the next refresh, not just to new announcements.
-        a.category, a.tags = categorise_with_tags(a.headline, a.source_feed, a.is_regulatory)
+        a.category, tags = classified(a.headline, a.source_feed, a.is_regulatory)
+        a.tags = list(tags)
     return anns
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
+
+@app.get("/api/events")
+async def events():
+    async def stream():
+        queue = asyncio.Queue(maxsize=1)
+        _updates.add(queue)
+        try:
+            yield "retry: 10000\ndata: sync\n\n"
+            while True:
+                try:
+                    kind = await asyncio.wait_for(queue.get(), timeout=20)
+                    yield f"data: {kind}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            _updates.discard(queue)
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/market")
+async def market_news():
+    return market.snapshot()
+
+
+@app.get("/api/history")
+async def history_search(q: str = Query("", max_length=120), start: Optional[date] = None,
+                         end: Optional[date] = None, offset: int = Query(0, ge=0)):
+    today = today_london()
+    try:
+        return await asyncio.to_thread(history.search, q, start or today - timedelta(days=365),
+                                       end or today, offset)
+    except Exception as exc:
+        history.error = type(exc).__name__
+        return JSONResponse(status_code=503, content={"error": "Archive unavailable. Please retry."})
+
+
+def coverage():
+    last = daily_cache.last_success
+    if daily_cache.last_errors:
+        return "partial"
+    if not last:
+        return "starting"
+    if (datetime.now(timezone.utc) - last).total_seconds() > 2 * interval() + 60:
+        return "stale"
+    return "current"
+
+
+async def archive_changes():
+    rows = {}
+    for key, v in daily_cache.announcements.items():
+        if not v.get("date_str"):
+            continue
+        day = _date_key(v["date_str"])
+        row = (f"{day[:4]}-{day[4:6]}-{day[6:]}", key, v["time"], canonical_ticker(v["ticker"]),
+               v["company"], v["headline"], v["url"], v["category"])
+        if daily_cache.archived.get(key) != row:
+            rows[key] = row
+    if not rows and daily_cache.archived:
+        return
+    try:
+        await asyncio.to_thread(history.save, list(rows.values()), today_london())
+        daily_cache.archived.update(rows)
+    except Exception as exc:
+        history.error = type(exc).__name__
+        log.warning("Archive update failed (%s). Will retry.", history.error)
+
 
 @app.get("/api/health")
 async def health():
@@ -2332,7 +2176,10 @@ async def health():
         else:
             bg_state = "running"
     return {
-        "status": "ok",
+        "status": "ok" if coverage() == "current" and bg_state != "stopped" else "degraded",
+        "coverage": coverage(),
+        "last_success": daily_cache.last_success,
+        "archive": {"backend": history.backend, "error": history.error},
         "timestamp": datetime.now().isoformat(),
         "cache_size": daily_cache.count,
         "last_scrape": daily_cache.last_scrape.isoformat() if daily_cache.last_scrape else None,
@@ -2356,9 +2203,10 @@ async def _ensure_cache_warm(force: bool = False):
     """Ensure the daily cache has been populated at least once. The background scraper
     keeps it warm in steady state. Only triggers a synchronous scrape if the server has
     never scraped at all (cold start) or if force=True is passed. A cache that has been
-    scraped and legitimately found 0 announcements (quiet day, source down) is left alone."""
-    if force or daily_cache.last_scrape is None:
-        await scrape_investegate(force=force)
+    scraped and legitimately found no announcements is left alone."""
+    daily_cache._check_date()
+    if force or (daily_cache.last_scrape is None and not daily_cache.count and not _scrape_lock.locked()):
+        await asyncio.wait_for(scrape_investegate(force=force), timeout=240)
 
 @app.get("/api/rns", response_model=ScrapeResponse)
 async def get_rns(
@@ -2385,35 +2233,40 @@ async def get_rns(
     # `hard` used to call daily_cache.clear(), destroying every announcement that had
     # scrolled off Investegate's listing pages. It now simply forces a rescrape.
     await _ensure_cache_warm(force=force or hard)
-    raw = apply_live_watchlist(daily_cache.get_today())
-    total_raw = len(raw)
-    for a in raw:
-        a.excluded_sector = (not a.is_watchlist and a.category != "M&A"
-                             and is_excluded_company(a.company))
-    if include_all:
-        filtered = raw
+    daily_cache._check_date()
+    stamp = daily_cache.last_scrape
+    # One snapshot per query shape. The check below runs before any row construction.
+    variant = (include_all, watchlist_only, limit)
+    signature = (daily_cache.cache_date, daily_cache.revision, daily_cache.count,
+                 frozenset(WATCHLIST), tuple(daily_cache.last_errors))
+    hit = daily_cache.responses.get(variant)
+    if not hit or hit[0] != signature:
+        raw = apply_live_watchlist(daily_cache.get_today())
+        for a in raw:
+            a.excluded_sector = (not a.is_watchlist and a.category != "M&A"
+                                 and is_excluded_company(a.company))
+        filtered = raw if include_all else [a for a in raw if not a.excluded_sector and is_material_type(a.headline)]
+        if watchlist_only:
+            filtered = [a for a in filtered if a.is_watchlist]
+        body = ScrapeResponse(
+            announcements=rank_announcements(filtered)[:limit], total_raw=len(raw), total_filtered=len(filtered),
+            scraped_at="", date=today_london().strftime("%A %d %B %Y"), source="investegate",
+            errors=list(daily_cache.last_errors), default_hidden_categories=sorted(NOISE_CATEGORIES),
+        ).model_dump()
+        encoded = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
+        etag = '"' + hashlib.sha1(encoded).hexdigest() + '"'
+        if len(daily_cache.responses) >= 6:
+            daily_cache.responses.clear()
+        daily_cache.responses[variant] = (signature, etag, encoded)
     else:
-        filtered = [a for a in raw if not a.excluded_sector and is_material_type(a.headline)]
-    if watchlist_only:
-        filtered = [a for a in filtered if a.is_watchlist]
-    ranked = rank_announcements(filtered)
-    body = ScrapeResponse(
-        announcements=ranked[:limit], total_raw=total_raw, total_filtered=len(filtered),
-        scraped_at=(daily_cache.last_scrape.isoformat() if daily_cache.last_scrape
-                    else datetime.now().isoformat()),
-        date=today_london().strftime("%A %d %B %Y"),
-        source="investegate", errors=list(daily_cache.last_errors),
-        default_hidden_categories=sorted(NOISE_CATEGORIES),
-    ).model_dump()
-    # The scrape timestamp changes every cycle even when nothing new arrived, so it is
-    # left out of the ETag; otherwise every poll would miss.
-    fingerprint = json.dumps({k: v for k, v in body.items() if k != "scraped_at"},
-                             sort_keys=True, default=str)
-    etag = '"' + hashlib.sha1(fingerprint.encode()).hexdigest() + '"'
-    headers = {"ETag": etag, "Cache-Control": "no-cache", "X-App-Version": frontend_page()[1]}
+        _, etag, encoded = hit
+    headers = {"ETag": etag, "Cache-Control": "no-cache", "X-App-Version": frontend_page()[1],
+               "X-Coverage": coverage(), "X-Check-Interval": str(interval()),
+               "X-Last-Success": daily_cache.last_success.isoformat() if daily_cache.last_success else ""}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
-    return JSONResponse(content=body, headers=headers)
+    data = encoded.replace(b'"scraped_at":""', b'"scraped_at":"' + (stamp.isoformat() if stamp else "").encode() + b'"', 1)
+    return Response(content=data, media_type="application/json", headers=headers)
 
 @app.get("/api/rns/all", response_model=ScrapeResponse)
 async def get_rns_unfiltered(limit: int = Query(2000), force: bool = Query(False)):
@@ -2451,17 +2304,20 @@ def _cache_put(key: str, value):
             _detail_cache.pop(old_key, None)
     _detail_cache[key] = (time.monotonic(), value)
 
+_detail_locks = [asyncio.Lock() for _ in range(16)]
+
 @app.get("/api/rns/detail", response_model=DetailResponse)
 async def get_rns_detail(url: str = Query(..., description="Full Investegate announcement URL")):
     """Fetch and parse a single announcement's full body text. Cached per URL for DETAIL_CACHE_TTL."""
     cache_key = f"detail:{url}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
-    result = await fetch_announcement_detail(url)
-    if result.error is None:  # never cache failures, so a retry can succeed
-        _cache_put(cache_key, result)
-    return result
+    async with _detail_locks[hash(url) % len(_detail_locks)]:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+        result = await fetch_announcement_detail(url)
+        if result.error is None:
+            _cache_put(cache_key, result)
+        return result
 
 @app.get("/api/rns/shareholding", response_model=ShareholdingDetail)
 async def get_shareholding_detail(url: str = Query(..., description="Full Investegate TR-1/Holdings announcement URL")):
@@ -2478,7 +2334,7 @@ async def get_shareholding_detail(url: str = Query(..., description="Full Invest
 @app.get("/api/readacross")
 async def get_readacross():
     """Return the read-across matrix plus live-triggered read-across companies based on today's cache.
-    A read-across company is 'triggered' if it has any announcement in today's cache."""
+    Routine filings stay in the main feed without triggering peer alerts."""
     # Cold-start safety: if cache is empty, kick off a synchronous scrape so first call returns data
     await _ensure_cache_warm()
     # Pull today's announcements from the daily cache
@@ -2487,9 +2343,12 @@ async def get_readacross():
     # Group triggered read-across announcements by ticker
     triggered: dict[str, list[dict]] = {}
     for ann in today_anns:
-        if ann.ticker and ann.ticker in READ_ACROSS_MATRIX:
+        if (ann.ticker in READ_ACROSS_MATRIX and WATCHLIST.get(ann.ticker, {}).get("tier") == "read_across"
+                and any(tag not in {"Admin", "Buyback", "Dealing Disclosure"}
+                        for tag in [ann.category, *ann.tags])):
             triggered.setdefault(ann.ticker, []).append(ann.model_dump())
-
+    for items in triggered.values():
+        items.sort(key=lambda a: (_date_key(a["date_str"]), a["time"]), reverse=True)
     # Split watchlist by tier
     core_list, read_across_list = [], []
     for ticker, info in WATCHLIST.items():
@@ -2575,6 +2434,7 @@ async def add_to_watchlist(ticker: str, name: str, sector: str = "", tier: str =
         return JSONResponse(status_code=400, content={"status": "error", "error": error})
     info = {"name": name, "sector": (sector or "").strip(), "tier": tier}
     WATCHLIST[ticker] = info
+    notify_clients("watchlist")
     save_error = await asyncio.to_thread(watchlist_store.upsert, ticker, info)
     status = watchlist_store.status()
     if save_error:
@@ -2589,6 +2449,7 @@ async def remove_from_watchlist(ticker: str):
     removed = WATCHLIST.pop(ticker, None)
     if not removed:
         return {"status": "not_found", "ticker": ticker}
+    notify_clients("watchlist")
     save_error = await asyncio.to_thread(watchlist_store.remove, ticker)
     return {"status": "removed", "ticker": ticker, "warning": save_error, "storage": watchlist_store.status()}
 
@@ -2597,6 +2458,7 @@ async def reset_watchlist():
     """Reset watchlist back to defaults."""
     WATCHLIST.clear()
     WATCHLIST.update({t: dict(i) for t, i in DEFAULT_WATCHLIST.items()})
+    notify_clients("watchlist")
     save_error = await asyncio.to_thread(watchlist_store.reset)
     return {"status": "reset", "warning": save_error, "watchlist": WATCHLIST}
 

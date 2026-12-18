@@ -101,6 +101,9 @@ def reset_state(today=date(2026, 9, 28)):
     app.daily_cache.last_scrape = None
     app.daily_cache.last_errors = []
     app._full_titles.clear()
+    app.daily_cache.complete.clear()
+    app.daily_cache.responses.clear()
+    app.daily_cache.last_success = None
 
 
 def run(coro):
@@ -188,8 +191,11 @@ def test_aliases():
     MOCK.pages[f"{B}/category/mergers-acquisitions-and-disposals"] = listing(
         [("28 Sep 2026 07:00 AM", "EQS", "IRISH RESIDENTIAL PROPERTIES REIT P (0QT8)",
           "Statement regarding Possible Offer", url)])
-    run(app.scrape_investegate(force=True))
-    by = served()
+    # The example does not depend on which companies the team currently covers.
+    from unittest.mock import patch
+    with patch.dict(app.WATCHLIST, {"IRES": {"name": "I-RES", "tier": "core"}}):
+        run(app.scrape_investegate(force=True))
+        by = served()
     check("alias: 0QT8 announcement is served under IRES", "IRES" in by and "0QT8" not in by)
     check("alias: flagged as core watchlist", by.get("IRES") and by["IRES"].is_watchlist)
     check("alias: /company/0QT8 was fetched", MOCK.hits.get(f"{B}/company/0QT8", 0) >= 1)
@@ -451,6 +457,89 @@ def test_postgres_store():
         with psycopg.connect(url, autocommit=True) as c:
             c.execute("DROP TABLE IF EXISTS watchlist")
             c.execute("DROP TABLE IF EXISTS watchlist_removed")
+
+
+def test_gap_recovery():
+    reset_state()
+    arch = B + "/today-announcements/2026-09-28"
+    p2 = arch + "?page=2"
+    MOCK.pages[arch] = listing([("28 Sep 2026 07:01 AM", "RNS", "A (AAA)", "First", "/a/1")], "?page=2")
+    MOCK.pages[p2] = listing([("28 Sep 2026 07:00 AM", "RNS", "B (BBB)", "Possible Offer", "/a/2")])
+    MOCK.status[p2] = 503
+    run(app.scrape_investegate(force=True))
+    check("a gap marks coverage partial", app.coverage() == "partial" and "BBB" not in served())
+    MOCK.status.clear()
+    run(app.scrape_investegate(force=True))
+    check("recovered page is retried behind a known page", "BBB" in served() and app.coverage() == "current")
+    c = TestClient(app.app)
+    h = {"If-None-Match": c.get("/api/rns").headers["etag"]}
+    from datetime import timedelta
+    from unittest.mock import patch
+    app.daily_cache.last_success -= timedelta(hours=2)
+    with patch.object(app, "apply_live_watchlist", side_effect=AssertionError("repeat work")):
+        repeat = c.get("/api/rns", headers=h)
+    check("304 uses cached response and reports stale source", repeat.status_code == 304
+          and repeat.headers["x-coverage"] == "stale")
+    archive = c.get("/api/history?q=possible%20offer&start=2026-09-28&end=2026-09-28").json()
+    check("archived item is searchable", any(r["ticker"] == "BBB" for r in archive["rows"]))
+    check("history treats wildcard characters literally", not c.get("/api/history?q=%25").json()["rows"])
+
+
+def test_updates():
+    reset_state()
+    async def scenario():
+        stream = (await app.events()).body_iterator
+        await anext(stream)
+        app.daily_cache.stage([app.Announcement(time="07:00", company="A", headline="Update",
+                                               date_str="28/09/2026")])
+        change = await asyncio.wait_for(anext(stream), timeout=1)
+        await stream.aclose()
+        check("live feed wakes clients and releases disconnected listeners",
+              "data: feed" in change and not app._updates)
+    run(scenario())
+
+
+def test_markets():
+    from market import Market, SOURCES, parse_feed, filing_items
+    rss = b"""<rss><channel><item><title>Bank Rate</title><link>/news/rate</link>
+        <pubDate>Mon, 28 Sep 2026 11:00:00 GMT</pubDate></item></channel></rss>"""
+    atom = b"""<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Merger</title>
+        <link rel="self" href="/self"/><link rel="alternate" href="/cma-cases/demo"/>
+        <updated>2026-09-28T13:00:00+01:00</updated></entry></feed>"""
+    row = parse_feed(atom, SOURCES["cma"])[0]
+    check("Atom resolves official links and normalises time", row["url"] == "https://www.gov.uk/cma-cases/demo"
+          and row["published"].startswith("2026-09-28T12:00"))
+    filings = filing_items({"items": [{"transaction_id": "abc", "description": "annual-return",
+                                      "type": "AR01", "date": "2026-09-28"}]}, "ABC", "01234567")
+    check("Companies House maps to filing history", "01234567" in filings[0]["url"])
+    async def scenario():
+        feed = Market()
+        codes = iter([200, 304, 503])
+        def serve(request):
+            code = next(codes)
+            if code == 304:
+                check("conditional market request", request.headers.get("if-none-match") == "abc")
+            return httpx.Response(code, content=rss, headers={"etag": "abc"})
+        async with _RealClient(transport=httpx.MockTransport(serve)) as client:
+            for _ in range(3):
+                await feed.refresh(client, "boe")
+        check("RSS failure retains last good headlines and flags provider",
+              feed.snapshot()["stories"][0]["headline"] == "Bank Rate" and feed.state["boe"]["error"] == "HTTP 503")
+    run(scenario())
+
+
+def test_shareholding():
+    a = app.parse_shareholding_summary("Example has increased its holding from 3% to 5%.")
+    b = app.parse_shareholding_summary("Example has acquired 4% directly and 1% via other instruments.")
+    check("explicit percentage movement", a["change_pp"] == 2.0)
+    check("components are not a movement", b["change_pp"] is None)
+    reset_state()
+    url = B + "/announcement/rns/example--exm/holdings/123"
+    MOCK.pages[url] = "<h1>Shareholding</h1><p>Summary by AI</p><p>Example Capital has increased its holding from 3% to 5%.</p><p>Disclaimer</p>"
+    async def both():
+        return await asyncio.gather(app.get_rns_detail(url), app.get_shareholding_detail(url))
+    detail, holding = run(both())
+    check("shareholding and detail reuse a single fetch", MOCK.hits[url] == 1 and holding.change_pp == 2.0)
 
 
 def main():

@@ -48,7 +48,7 @@ let out = src
   .replace(/\s*<script src="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/babel-standalone\/[^"]+"><\/script>/, "")
   // swap the babel block for a plain script holding the compiled JS
   .replace(/<script type="text\/babel">[\s\S]*?<\/script>/,
-    () => '<script>\n/* Precompiled from ' + SRC + ' via Babel. Edit ' + SRC + ' and re-run build.js, not this file. */\n' + compiled + '\n  </script>');
+    () => '<script>\n/* Precompiled from index.src.html via Babel. Edit index.src.html and re-run build.js, not this file. */\n' + compiled + '\n  </script>');
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, out);

@@ -433,6 +433,23 @@
     html[data-theme="light"] .skeleton { background:linear-gradient(90deg,var(--bg-card) 25%,var(--bg-sidebar) 50%,var(--bg-card) 75%); background-size:200% 100%; }
     html[data-theme="light"] .sheet-wrap { background:rgba(20,32,27,0.42); }
     html[data-theme="light"] .scrim { background:rgba(20,32,27,0.42); }
+    .int-view { max-width:1020px; margin:10px auto; font-size:13px; line-height:1.5; }
+    .int-view h2 { font-size:21px; letter-spacing:-.025em; }
+    .int-view h3 { font-size:13px; margin:14px 0 6px; }
+    .int-view p { color:var(--text-secondary); margin:8px 0; }
+    .int-view [role=alert] { color:var(--danger); }
+    .int-meta { font:11px/1.5 var(--font-mono); margin:5px 0 12px; color:var(--text-secondary); }
+    .int-view details { background:var(--bg-card); padding:10px 14px; border:1px solid var(--border); margin:6px 0; }
+    .int-view summary { cursor:pointer; font-weight:600; }
+    .int-filters { display:flex; flex-wrap:wrap; gap:9px; align-items:center; margin:16px 0; }
+    .int-filters input,.int-filters select { background:var(--bg-surface); border:1px solid var(--border-strong); color:var(--text-primary); padding:9px; font:inherit; max-width:100%; }
+    .int-filters input[type=search] { flex:1; min-width:170px; }
+    .int-story { display:grid; grid-template-columns:155px 1fr auto; align-items:baseline; gap:10px; padding:13px 8px; border-top:1px solid var(--border); text-decoration:none; color:var(--text-primary); overflow-wrap:anywhere; }
+    .int-story b { display:block; color:var(--accent); font-size:11px; margin-bottom:3px; }
+    .int-story span { color:var(--text-secondary); font:11px var(--font-mono); }
+    a.int-story:hover { background:var(--bg-card-hover); }
+    @media(max-width:1280px){ .toolbar-meta,.toolbar-tag {display:none} .toolbar {gap:5px} .toolbar-tab,.toolbar-btn {padding-left:6px;padding-right:6px} }
+    @media(max-width:620px){ .int-story {grid-template-columns:1fr auto; gap:6px} .int-story span:first-child {grid-column:1 / -1} .mobile-tab {padding:12px 2px;font-size:12px;white-space:nowrap} }
   </style>
 </head>
 <body>
@@ -741,7 +758,7 @@
           {/* Always show the AI summary text */}
           {data.summary && (
             <div style={{fontSize:12, color:"var(--text-secondary)", lineHeight:1.6}}>
-              {data.summary}
+              <b>Source AI summary · </b>{data.summary}
             </div>
           )}
           {/* If no summary and no confident data, show what we have */}
@@ -840,9 +857,9 @@
           {ann.category === "Shareholding" && shData && <ShareholdingStrip data={shData} />}
           {detail && (
             <>
-              {detail.ai_summary && (
+              {detail.ai_summary && !shData?.summary && (
                 <div className="expand-section">
-                  <div className="expand-label">Summary</div>
+                  <div className="expand-label">Source AI summary</div>
                   <div className="expand-summary">{detail.ai_summary}</div>
                 </div>
               )}
@@ -1761,6 +1778,143 @@
     // since is new to them and gets hidden once (see the fetch handler).
     const LEGACY_DEFAULT_HIDDEN = ["Fundraise", "Buyback", "Director Dealing", "Shareholding", "Admin", "Dividend"];
 
+    function londonStamp(value) {
+      if (!value) return "Awaiting first check";
+      const options = {timeZone:"Europe/London", day:"2-digit", month:"short"};
+      if (value.includes("T")) Object.assign(options, {hour:"2-digit", minute:"2-digit"});
+      return new Date(value).toLocaleString("en-GB", options);
+    }
+
+    function Coverage({info}) {
+      const [now, setNow] = useState(Date.now);
+      useEffect(() => {
+        const id = setInterval(() => setNow(Date.now()), 15000);
+        return () => clearInterval(id);
+      }, []);
+      if (!info) return null;
+      const expired = info.last && now - Date.parse(info.last) > (info.interval * 2 + 60) * 1000;
+      const label = info.state === "partial" ? "Partial coverage" : expired || info.state === "stale"
+        ? "Collection overdue" : info.state === "starting" ? "Checking sources" : "RNS collection";
+      return <div role="status" className="int-meta" style={{color:label==="RNS collection"?"var(--text-secondary)":"var(--watchlist)"}}>
+        {label} · {info.last ? "Last successful check " + londonStamp(info.last) + " London" : "No complete check yet"}
+      </div>;
+    }
+
+    function NewsLink({url, children}) {
+      return /^https?:\/\//i.test(url || "")
+        ? <a className="int-story" href={url} target="_blank" rel="noopener noreferrer">{children}<span aria-hidden="true">↗</span></a>
+        : <div className="int-story">{children}</div>;
+    }
+
+    function Markets({backendUrl, refreshTick, announcements, watchlist}) {
+      const [payload, setPayload] = useState(null);
+      const [failed, setFailed] = useState(false);
+      const [topic, setTopic] = useState("All");
+      const [query, setQuery] = useState("");
+      const [source, setSource] = useState("");
+      useEffect(() => {
+        let active = true;
+        fetchWithTimeout(backendUrl + "/api/market", {}, 15000)
+          .then(r => { if (!r.ok) throw Error(); return r.json(); })
+          .then(j => { if (active) { setPayload(j); setFailed(false); } })
+          .catch(() => { if (active) setFailed(true); });
+        return () => { active = false; };
+      }, [backendUrl, refreshTick]);
+      const items = payload?.stories || [];
+      const sources = Object.values(payload?.sources || {});
+      const topics = [...new Set(items.map(a => a.topic))];
+      const visible = items.filter(a => (!source || a.source===source) && (topic==="All" || topic===a.topic)
+        && (a.headline+" "+a.source).toLowerCase().includes(query.trim().toLowerCase()));
+      const bad = s => s.error || (s.last_success && Date.now()-Date.parse(s.last_success)>s.interval*2500);
+      const clients = announcements.filter(a => a.is_watchlist && watchlist[a.ticker]?.tier==="core"
+        && !["Buyback","Admin","Dealing Disclosure"].includes(a.category));
+      const lead = announcements.filter(a => !a.is_watchlist && ["M&A","Trading Update","Fundraise"].includes(a.category));
+      const latest = list => [...list].sort((a,b) => (dateKey(b.date_str)+b.time).localeCompare(dateKey(a.date_str)+a.time)).slice(0,5);
+      return <section className="int-view">
+        <h2>Markets</h2>
+        <div className="int-meta">UK releases and regulatory news · London time</div>
+        <details>
+          <summary>Session briefing · {clients.length} client and {lead.length} wider market announcements</summary>
+          {[[clients,"Clients"],[lead,"M&A, trading and fundraising"]].map(([group,title])=>
+            <div key={title}><h3>{title} · Latest five</h3>
+              {latest(group).map(a=><NewsLink key={annId(a)} url={a.url}>
+                <span>{a.date_str} · {a.time}</span><div><b>{a.ticker || a.company}</b>{a.headline}</div>
+              </NewsLink>)}
+              {!group.length && <p>No matching announcements in the current feed.</p>}
+            </div>)}
+        </details>
+        {failed && <p role="alert">Market refresh failed. Showing any previously loaded headlines.</p>}
+        {payload && <details>
+          <summary>{sources.filter(s=>s.last_success && !bad(s)).length} of {sources.length} sources checked
+            {sources.some(bad) && " · Some results may be out of date"}</summary>
+          {sources.map(s=><p key={s.name}>{s.name} · {londonStamp(s.last_success)} {bad(s) && " · " + (s.error || "Overdue")}</p>)}
+        </details>}
+        <div className="int-filters">
+          <input type="search" aria-label="Search market news" placeholder="Search market news" value={query} onChange={e=>setQuery(e.target.value)}/>
+          <select aria-label="News source" value={source} onChange={e=>setSource(e.target.value)}>
+            <option value="">All sources</option>
+            {[...new Set(items.map(a=>a.source))].map(s=><option key={s}>{s}</option>)}
+          </select>
+        </div>
+        <div className="int-filters">
+          {["All",...topics].map(t=><FilterPill key={t} label={t} active={topic===t} onClick={()=>setTopic(t)}/>)}
+        </div>
+        {visible.map(a=><NewsLink key={a.id} url={a.url}>
+          <span>{a.published ? londonStamp(a.published) : "Undated"}</span>
+          <div><b>{a.source} · {a.topic}</b>{a.headline}</div>
+        </NewsLink>)}
+        {!visible.length && !failed && <div className="empty">{!payload || sources.some(s=>!s.error && !s.last_success) ? "Checking market sources…" : "No matching headlines. Check the sources or change the filters."}</div>}
+      </section>;
+    }
+
+    function HistoryView({backendUrl, refreshTick}) {
+      const [q, setQ] = useState("");
+      const [start, setStart] = useState("");
+      const [end, setEnd] = useState("");
+      const [offset, setOffset] = useState(0);
+      const [result, setResult] = useState(null);
+      const [failed, setFailed] = useState(false);
+      useEffect(() => {
+        let active=true;
+        const timer=setTimeout(async () => {
+          const params=new URLSearchParams({q,offset:String(offset)});
+          if(start) params.set("start",start);
+          if(end) params.set("end",end);
+          try {
+            const r=await fetchWithTimeout(backendUrl+"/api/history?"+params,{},15000);
+            if(!r.ok) throw Error();
+            const j=await r.json();
+            if(active){ setResult(j); setFailed(false); }
+          } catch(e) { if(active) setFailed(true); }
+        },250);
+        return ()=>{ active=false; clearTimeout(timer); };
+      }, [backendUrl,q,start,end,offset,refreshTick]);
+      const change=setter=>e=>{ setter(e.target.value); setOffset(0); setResult(null); };
+      return <section className="int-view">
+        <h2>Announcement history</h2>
+        <div className="int-meta">Collected headlines · Up to one year · London dates</div>
+        {result?.storage==="sqlite" && <p>Local archive. On Render, history may reset on redeploy unless the file is on a persistent disk.</p>}
+        <div className="int-filters">
+          <input aria-label="Search history" type="search" maxLength={120} placeholder="Company, ticker or headline" value={q} onChange={change(setQ)}/>
+          <label>From <input type="date" value={start} onChange={change(setStart)}/></label>
+          <label>To <input type="date" value={end} onChange={change(setEnd)}/></label>
+        </div>
+        {failed ? <p role="alert">Could not load the archive. Refresh to try again.</p> :
+          start && end && start>end ? <p>Choose an end date on or after the start date.</p> :
+          !result ? <p>Searching…</p> : <>
+            {result.rows.map((a,i)=><NewsLink key={i} url={a.url}>
+              <span>{a.day} · {a.time}</span>
+              <div><b>{a.company} · {a.category}</b>{a.headline}</div>
+            </NewsLink>)}
+            {!result.rows.length && <div className="empty">No matching announcements in the collected history.</div>}
+            <div className="int-filters">
+              {offset>0 && <button className="toolbar-btn" onClick={()=>setOffset(offset-100)}>Previous</button>}
+              {result.more && <button className="toolbar-btn" onClick={()=>setOffset(offset+100)}>Next 100</button>}
+            </div>
+          </>}
+      </section>;
+    }
+
     function App() {
       // Restore saved preferences (null on first ever visit)
       const savedPrefs = useMemo(() => prefsStore.load(), []);
@@ -1773,6 +1927,8 @@
       const [backendUrl,setBackendUrl]=useState(API_BASE);const [configOpen,setConfigOpen]=useState(false);
       const [searchText,setSearchText]=useState("");const [sortMode,setSortMode]=useState(()=>savedPrefs?.sortMode ?? "relevance");const intervalRef=useRef(null);
       const [tab,setTab]=useState("feed");
+      const [coverage,setCoverage]=useState(null);
+      const queued=useRef(false), initialised=useRef(false);
       const [excludedCats,setExcludedCats]=useState(()=>savedPrefs?.excludedCats ? new Set(savedPrefs.excludedCats) : new Set());
       // Default-hidden categories this user has already been given. A category the server
       // adds to its defaults later is hidden once for them; anything they un-hid stays shown.
@@ -1910,6 +2066,11 @@
           const r=await fetch(`${backendUrl}/api/rns?${qs}`, {
             signal: ctrl ? ctrl.signal : undefined, cache:"no-store", headers,
           });
+          if(ctrl && ctrl.signal.aborted) return;
+          if(r.ok || r.status===304){
+            const state=r.headers?.get?.("X-Coverage");
+            if(state) setCoverage({state,last:r.headers.get("X-Last-Success"),interval:Number(r.headers.get("X-Check-Interval")||120)});
+          }
           // 401 means the sign-in cookie has expired. It used to be treated like a network
           // failure, so the banner said the backend was unreachable and retried forever;
           // only a full reload recovered. Stop polling and ask the user to sign in.
@@ -1933,8 +2094,9 @@
             return;
           }
           if(!r.ok)throw new Error(`HTTP ${r.status}`);
-          etagRef.current = r.headers.get("ETag") || null;
           const j=await r.json();
+          if(ctrl && ctrl.signal.aborted) return;
+          etagRef.current = r.headers.get("ETag") || null;
           setData(j);
           setStatus("connected"); setLastRefresh(new Date());
           setReconnectAttempt(0);
@@ -1952,13 +2114,15 @@
             }
           }
           const ids=(j.announcements||[]).map(annId);
-          if(seenStore.size()===0){ seenStore.markAll(ids); setNewIds(new Set()); }
-          else {
+          if(initialised.current || seenStore.size()>0){
             const fresh=ids.filter(id=>!seenStore.has(id));
-            seenStore.markAll(ids);
-            if(fresh.length>0) setNewIds(new Set(fresh));
+            const current=new Set(ids);
+            setNewIds(prev=>new Set([...prev,...fresh].filter(id=>current.has(id))));
           }
+          seenStore.markAll(ids);
+          initialised.current=true;
         }catch(e){
+          if(abortRef.current!==ctrl) return;
           console.error(e);
           if(signedOutRef.current) return;
           failRef.current+=1;
@@ -1974,8 +2138,14 @@
           }
         }finally{
           clearTimeout(killer);
-          abortRef.current=null;
-          inFlightRef.current=false;
+          if(abortRef.current===ctrl){
+            abortRef.current=null;
+            inFlightRef.current=false;
+            if(queued.current){
+              queued.current=false;
+              if(!signedOutRef.current) fetchRef.current(false,true);
+            }
+          }
         }
       },[backendUrl]);
       // Kept in a ref so timers and listeners always call the current version.
@@ -1999,6 +2169,22 @@
       },[backendUrl]);
 
       useEffect(()=>{fetchData();fetchWatchlist();fetchRaMap();},[fetchData,fetchWatchlist,fetchRaMap]);
+
+      // Push invalidations only. Normal conditional requests remain the recovery path.
+      useEffect(()=>{
+        if (!autoRefresh || signedOut || typeof EventSource==="undefined") return;
+        const stream=new EventSource(backendUrl + "/api/events");
+        let timer;
+        stream.onmessage=event=>{
+          if(event.data==="watchlist" || event.data==="sync") fetchWatchlist();
+          clearTimeout(timer);
+          timer=setTimeout(()=>{
+            if(inFlightRef.current) queued.current=true;
+            else fetchRef.current(false,true);
+          },180);
+        };
+        return ()=>{ clearTimeout(timer); stream.close(); queued.current=false; };
+      },[autoRefresh, signedOut, backendUrl,fetchWatchlist]);
 
       // Auto-refresh: one interval, always running, hidden tab or not. This is what keeps the
       // backend awake so there is nothing to recover from.
@@ -2338,11 +2524,13 @@
               <span className="brand"><span>h2</span>Radnor</span>
               <span className="toolbar-tag">RNS Monitor</span>
               <button className={"toolbar-tab" + (tab==="feed"?" active":"")} onClick={()=>setTab("feed")}>Feed</button>
+              <button className={"toolbar-tab" + (tab==="markets"?" active":"")} onClick={()=>setTab("markets")}>Markets</button>
+              <button className={"toolbar-tab" + (tab==="history"?" active":"")} onClick={()=>setTab("history")}>History</button>
               <button className={"toolbar-tab" + (tab==="readacross"?" active":"")} onClick={()=>setTab("readacross")}>Read-across</button>
               <span className="toolbar-spacer"/>
               <span className="toolbar-meta">
                 <StatusDot status={status}/>
-                {status==="connected"&&lastRefresh ? `${data?.date || ''} · Updated ${lastRefresh.toLocaleTimeString("en-GB")}` : status}
+                {status==="connected"&&lastRefresh ? `${data?.date || ''} · Polled ${lastRefresh.toLocaleTimeString("en-GB")}` : status}
               </span>
               <button className="toolbar-btn primary" onClick={()=>fetchData(false,false,{force:true})} disabled={false}>
                 {status==="loading"?"...":"Refresh"}
@@ -2373,6 +2561,8 @@
               </div>
               <div className="mobile-tabbar">
                 <button className={"mobile-tab" + (tab==="feed"?" active":"")} onClick={()=>setTab("feed")}>Feed</button>
+              <button className={"mobile-tab" + (tab==="markets"?" active":"")} onClick={()=>setTab("markets")}>Markets</button>
+              <button className={"mobile-tab" + (tab==="history"?" active":"")} onClick={()=>setTab("history")}>History</button>
                 <button className={"mobile-tab" + (tab==="readacross"?" active":"")} onClick={()=>setTab("readacross")}>Read-across</button>
               </div>
             </>
@@ -2439,6 +2629,10 @@
               ...((tab!=="feed"||isMobile) ? {gridColumn:"1 / -1"} : {}),
               ...((isMobile && panels.length>0) ? {paddingBottom:"78vh"} : {}),
             }}>
+              {signedOut && tab!=="feed" && <div className="reconnect">Your sign-in has expired. <a href="/login">Sign in again</a></div>}
+              {tab==="markets" && <Markets backendUrl={backendUrl} refreshTick={lastRefresh} announcements={allAnns} watchlist={watchlist}/>}
+              {tab==="history" && <HistoryView backendUrl={backendUrl} refreshTick={lastRefresh}/>}
+              {tab!=="history" && <Coverage info={coverage}/>}
               {tab==="readacross" && <ReadAcrossView backendUrl={backendUrl} refreshTick={lastRefresh ? lastRefresh.getTime() : 0}/>}
 
               {tab==="feed" && (

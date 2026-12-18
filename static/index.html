@@ -432,12 +432,30 @@
     html[data-theme="light"] .skeleton { background:linear-gradient(90deg,var(--bg-card) 25%,var(--bg-sidebar) 50%,var(--bg-card) 75%); background-size:200% 100%; }
     html[data-theme="light"] .sheet-wrap { background:rgba(20,32,27,0.42); }
     html[data-theme="light"] .scrim { background:rgba(20,32,27,0.42); }
+    .int-view { max-width:1020px; margin:10px auto; font-size:13px; line-height:1.5; }
+    .int-view h2 { font-size:21px; letter-spacing:-.025em; }
+    .int-view h3 { font-size:13px; margin:14px 0 6px; }
+    .int-view p { color:var(--text-secondary); margin:8px 0; }
+    .int-view [role=alert] { color:var(--danger); }
+    .int-meta { font:11px/1.5 var(--font-mono); margin:5px 0 12px; color:var(--text-secondary); }
+    .int-view details { background:var(--bg-card); padding:10px 14px; border:1px solid var(--border); margin:6px 0; }
+    .int-view summary { cursor:pointer; font-weight:600; }
+    .int-filters { display:flex; flex-wrap:wrap; gap:9px; align-items:center; margin:16px 0; }
+    .int-filters input,.int-filters select { background:var(--bg-surface); border:1px solid var(--border-strong); color:var(--text-primary); padding:9px; font:inherit; max-width:100%; }
+    .int-filters input[type=search] { flex:1; min-width:170px; }
+    .int-story { display:grid; grid-template-columns:155px 1fr auto; align-items:baseline; gap:10px; padding:13px 8px; border-top:1px solid var(--border); text-decoration:none; color:var(--text-primary); overflow-wrap:anywhere; }
+    .int-story b { display:block; color:var(--accent); font-size:11px; margin-bottom:3px; }
+    .int-story span { color:var(--text-secondary); font:11px var(--font-mono); }
+    a.int-story:hover { background:var(--bg-card-hover); }
+    @media(max-width:1280px){ .toolbar-meta,.toolbar-tag {display:none} .toolbar {gap:5px} .toolbar-tab,.toolbar-btn {padding-left:6px;padding-right:6px} }
+    @media(max-width:620px){ .int-story {grid-template-columns:1fr auto; gap:6px} .int-story span:first-child {grid-column:1 / -1} .mobile-tab {padding:12px 2px;font-size:12px;white-space:nowrap} }
   </style>
 </head>
 <body>
   <div id="root"></div>
   <script>
-/* Precompiled from /home/claude/rb/index.src.html via Babel. Edit /home/claude/rb/index.src.html and re-run build.js, not this file. */
+/* Precompiled from index.src.html via Babel. Edit index.src.html and re-run build.js, not this file. */
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 const {
   useState,
   useEffect,
@@ -821,12 +839,12 @@ function Icon({
     strokeLinecap: "round",
     strokeLinejoin: "round"
   };
-  if (name === "sun") return /*#__PURE__*/React.createElement("svg", {
+  if (name === "sun") return /*#__PURE__*/React.createElement("svg", _extends({
     viewBox: "0 0 24 24",
-    style: box,
-    ...stroke,
+    style: box
+  }, stroke, {
     "aria-hidden": "true"
-  }, /*#__PURE__*/React.createElement("circle", {
+  }), /*#__PURE__*/React.createElement("circle", {
     cx: "12",
     cy: "12",
     r: "4.1"
@@ -881,12 +899,12 @@ function Icon({
   }));
   // Sliders for Options: three horizontal tracks with offset handles. No radial element at
   // all, so it reads as clearly different from the theme control beside it.
-  if (name === "sliders") return /*#__PURE__*/React.createElement("svg", {
+  if (name === "sliders") return /*#__PURE__*/React.createElement("svg", _extends({
     viewBox: "0 0 24 24",
-    style: box,
-    ...stroke,
+    style: box
+  }, stroke, {
     "aria-hidden": "true"
-  }, /*#__PURE__*/React.createElement("line", {
+  }), /*#__PURE__*/React.createElement("line", {
     x1: "3",
     y1: "6",
     x2: "21",
@@ -1048,7 +1066,7 @@ function ShareholdingStrip({
       color: "var(--text-secondary)",
       lineHeight: 1.6
     }
-  }, data.summary), !data.summary && !confident && data.holder && /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("b", null, "Source AI summary \xB7 "), data.summary), !data.summary && !confident && data.holder && /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12,
       color: "var(--text-secondary)"
@@ -1118,14 +1136,14 @@ function AnnouncementDetail({
     rel: "noopener noreferrer",
     className: "expand-link",
     onClick: e => e.stopPropagation()
-  }, "View on Investegate ↗"), priceChartUrl(ann.ticker) && /*#__PURE__*/React.createElement("a", {
+  }, "View on Investegate \u2197"), priceChartUrl(ann.ticker) && /*#__PURE__*/React.createElement("a", {
     href: priceChartUrl(ann.ticker),
     target: "_blank",
     rel: "noopener noreferrer",
     className: "expand-link",
     title: "Opens TradingView, where London prices are delayed by 15 minutes",
     onClick: e => e.stopPropagation()
-  }, "Price chart ↗"), detail && detail.fetched_at && !isNaN(new Date(detail.fetched_at)) && /*#__PURE__*/React.createElement("span", {
+  }, "Price chart \u2197"), detail && detail.fetched_at && !isNaN(new Date(detail.fetched_at)) && /*#__PURE__*/React.createElement("span", {
     className: "detail-fetched"
   }, new Date(detail.fetched_at).toLocaleTimeString("en-GB"))), loading && /*#__PURE__*/React.createElement("div", {
     style: {
@@ -1171,11 +1189,11 @@ function AnnouncementDetail({
     }
   }, "Loading shareholding data...")), ann.category === "Shareholding" && shData && /*#__PURE__*/React.createElement(ShareholdingStrip, {
     data: shData
-  }), detail && /*#__PURE__*/React.createElement(React.Fragment, null, detail.ai_summary && /*#__PURE__*/React.createElement("div", {
+  }), detail && /*#__PURE__*/React.createElement(React.Fragment, null, detail.ai_summary && !shData?.summary && /*#__PURE__*/React.createElement("div", {
     className: "expand-section"
   }, /*#__PURE__*/React.createElement("div", {
     className: "expand-label"
-  }, "Summary"), /*#__PURE__*/React.createElement("div", {
+  }, "Source AI summary"), /*#__PURE__*/React.createElement("div", {
     className: "expand-summary"
   }, detail.ai_summary)), detail.key_figures && detail.key_figures.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "expand-section"
@@ -1272,7 +1290,7 @@ function AnnouncementCard({
   }, "R/A"), isRA && raTargets && raTargets.length > 0 && /*#__PURE__*/React.createElement("span", {
     className: "row-ra-map",
     title: `Reads across to ${raTargets.join(", ")}`
-  }, "→ ", raTargets.slice(0, 3).join(" "), raTargets.length > 3 ? ` +${raTargets.length - 3}` : ""), /*#__PURE__*/React.createElement("span", {
+  }, "\u2192 ", raTargets.slice(0, 3).join(" "), raTargets.length > 3 ? ` +${raTargets.length - 3}` : ""), /*#__PURE__*/React.createElement("span", {
     className: "row-category",
     style: {
       color: catColor.color,
@@ -1465,7 +1483,7 @@ function OptionsModal({
     className: "float-close",
     onClick: onClose,
     title: "Close (Esc)"
-  }, "✕")), /*#__PURE__*/React.createElement("div", {
+  }, "\u2715")), /*#__PURE__*/React.createElement("div", {
     className: "sheet-body"
   }, /*#__PURE__*/React.createElement("div", {
     className: "opt-group"
@@ -1522,7 +1540,7 @@ function OptionsModal({
     className: "swatch-reset",
     title: "Reset this tag",
     onClick: () => clearCustom(cat)
-  }, "↻"))))), /*#__PURE__*/React.createElement("div", {
+  }, "\u21BB"))))), /*#__PURE__*/React.createElement("div", {
     className: "opt-group"
   }, /*#__PURE__*/React.createElement("div", {
     className: "opt-label"
@@ -1562,7 +1580,7 @@ function OptionsModal({
   }, /*#__PURE__*/React.createElement("div", {
     className: "opt-label"
   }, "Behaviour"), /*#__PURE__*/React.createElement(OptRow, {
-    label: "Show relative time (07:05 · 22m)",
+    label: "Show relative time (07:05 \xB7 22m)",
     on: opts.showRelative,
     onToggle: () => setOpt("showRelative", !opts.showRelative)
   }), /*#__PURE__*/React.createElement(OptRow, {
@@ -1686,7 +1704,7 @@ function FilterChips({
     className: "chip-x",
     onClick: it.onClear,
     title: "Clear"
-  }, "✕"))), items.length > 1 && /*#__PURE__*/React.createElement("span", {
+  }, "\u2715"))), items.length > 1 && /*#__PURE__*/React.createElement("span", {
     className: "chip clear-all",
     onClick: onClearAll
   }, "Clear all"));
@@ -1806,7 +1824,7 @@ function WatchlistModal({
     },
     onMouseOver: e => e.target.style.color = "var(--danger)",
     onMouseOut: e => e.target.style.color = "var(--text-muted)"
-  }, "✕"));
+  }, "\u2715"));
   return /*#__PURE__*/React.createElement("div", {
     className: "sheet-wrap",
     onClick: onClose
@@ -1821,7 +1839,7 @@ function WatchlistModal({
     className: "float-close",
     onClick: onClose,
     title: "Close (Esc)"
-  }, "✕")), /*#__PURE__*/React.createElement("div", {
+  }, "\u2715")), /*#__PURE__*/React.createElement("div", {
     className: "sheet-body"
   }, /*#__PURE__*/React.createElement("input", {
     className: "sidebar-search",
@@ -2205,7 +2223,7 @@ function ReadAcrossView({
       letterSpacing: "0.08em",
       color: "var(--text-muted)"
     }
-  }, "Read-across ↓  Core →")), activeCore.map(c => /*#__PURE__*/React.createElement("th", {
+  }, "Read-across \u2193  Core \u2192")), activeCore.map(c => /*#__PURE__*/React.createElement("th", {
     key: c.ticker,
     title: `${c.name} · ${c.sector}`,
     style: {
@@ -2473,7 +2491,7 @@ function ReadAcrossView({
       style: {
         color: "var(--text-muted)"
       }
-    }, "→"), /*#__PURE__*/React.createElement("span", {
+    }, "\u2192"), /*#__PURE__*/React.createElement("span", {
       style: {
         fontFamily: "var(--font-mono)",
         fontSize: 12,
@@ -2560,7 +2578,7 @@ function ReadAcrossView({
         letterSpacing: "0.08em",
         color: "var(--watchlist)"
       }
-    }, "Live today · ", liveAnns.length, " announcement", liveAnns.length === 1 ? "" : "s", " from ", ra.ticker)), liveAnns.map((ann, i) => /*#__PURE__*/React.createElement("div", {
+    }, "Live today \xB7 ", liveAnns.length, " announcement", liveAnns.length === 1 ? "" : "s", " from ", ra.ticker)), liveAnns.map((ann, i) => /*#__PURE__*/React.createElement("div", {
       key: i,
       style: {
         padding: "12px 14px",
@@ -2675,7 +2693,7 @@ function ReadAcrossView({
         color: "var(--accent)",
         textDecoration: "none"
       }
-    }, "View full announcement ↗")))));
+    }, "View full announcement \u2197")))));
   })(), inactiveCore.length > 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       padding: "14px 18px",
@@ -2831,7 +2849,7 @@ function DetachedPanel({
     },
     onMouseDown: e => e.stopPropagation(),
     title: "Close"
-  }, "✕")), !p.collapsed && /*#__PURE__*/React.createElement("div", {
+  }, "\u2715")), !p.collapsed && /*#__PURE__*/React.createElement("div", {
     className: "panel-body"
   }, /*#__PURE__*/React.createElement(AnnouncementDetail, {
     ann: ann,
@@ -2880,7 +2898,7 @@ function PanelDock({
       style: {
         transform: p.collapsed ? "none" : "rotate(180deg)"
       }
-    }, "▼"), p.ann.ticker && /*#__PURE__*/React.createElement("span", {
+    }, "\u25BC"), p.ann.ticker && /*#__PURE__*/React.createElement("span", {
       className: "row-ticker"
     }, p.ann.ticker), /*#__PURE__*/React.createElement("span", {
       className: "dock-headline"
@@ -2897,7 +2915,7 @@ function PanelDock({
         onClose(p.key);
       },
       title: "Close"
-    }, "✕")), !p.collapsed && /*#__PURE__*/React.createElement("div", {
+    }, "\u2715")), !p.collapsed && /*#__PURE__*/React.createElement("div", {
       className: "dock-body"
     }, /*#__PURE__*/React.createElement(AnnouncementDetail, {
       ann: p.ann,
@@ -2932,6 +2950,211 @@ const annCats = a => [a.category, ...(a && a.tags || [])];
 // record the user's choices against this list; anything added to the server's defaults
 // since is new to them and gets hidden once (see the fetch handler).
 const LEGACY_DEFAULT_HIDDEN = ["Fundraise", "Buyback", "Director Dealing", "Shareholding", "Admin", "Dividend"];
+function londonStamp(value) {
+  if (!value) return "Awaiting first check";
+  const options = {
+    timeZone: "Europe/London",
+    day: "2-digit",
+    month: "short"
+  };
+  if (value.includes("T")) Object.assign(options, {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+  return new Date(value).toLocaleString("en-GB", options);
+}
+function Coverage({
+  info
+}) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(id);
+  }, []);
+  if (!info) return null;
+  const expired = info.last && now - Date.parse(info.last) > (info.interval * 2 + 60) * 1000;
+  const label = info.state === "partial" ? "Partial coverage" : expired || info.state === "stale" ? "Collection overdue" : info.state === "starting" ? "Checking sources" : "RNS collection";
+  return /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    className: "int-meta",
+    style: {
+      color: label === "RNS collection" ? "var(--text-secondary)" : "var(--watchlist)"
+    }
+  }, label, " \xB7 ", info.last ? "Last successful check " + londonStamp(info.last) + " London" : "No complete check yet");
+}
+function NewsLink({
+  url,
+  children
+}) {
+  return /^https?:\/\//i.test(url || "") ? /*#__PURE__*/React.createElement("a", {
+    className: "int-story",
+    href: url,
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, children, /*#__PURE__*/React.createElement("span", {
+    "aria-hidden": "true"
+  }, "\u2197")) : /*#__PURE__*/React.createElement("div", {
+    className: "int-story"
+  }, children);
+}
+function Markets({
+  backendUrl,
+  refreshTick,
+  announcements,
+  watchlist
+}) {
+  const [payload, setPayload] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [topic, setTopic] = useState("All");
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState("");
+  useEffect(() => {
+    let active = true;
+    fetchWithTimeout(backendUrl + "/api/market", {}, 15000).then(r => {
+      if (!r.ok) throw Error();
+      return r.json();
+    }).then(j => {
+      if (active) {
+        setPayload(j);
+        setFailed(false);
+      }
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [backendUrl, refreshTick]);
+  const items = payload?.stories || [];
+  const sources = Object.values(payload?.sources || {});
+  const topics = [...new Set(items.map(a => a.topic))];
+  const visible = items.filter(a => (!source || a.source === source) && (topic === "All" || topic === a.topic) && (a.headline + " " + a.source).toLowerCase().includes(query.trim().toLowerCase()));
+  const bad = s => s.error || s.last_success && Date.now() - Date.parse(s.last_success) > s.interval * 2500;
+  const clients = announcements.filter(a => a.is_watchlist && watchlist[a.ticker]?.tier === "core" && !["Buyback", "Admin", "Dealing Disclosure"].includes(a.category));
+  const lead = announcements.filter(a => !a.is_watchlist && ["M&A", "Trading Update", "Fundraise"].includes(a.category));
+  const latest = list => [...list].sort((a, b) => (dateKey(b.date_str) + b.time).localeCompare(dateKey(a.date_str) + a.time)).slice(0, 5);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "int-view"
+  }, /*#__PURE__*/React.createElement("h2", null, "Markets"), /*#__PURE__*/React.createElement("div", {
+    className: "int-meta"
+  }, "UK releases and regulatory news \xB7 London time"), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Session briefing \xB7 ", clients.length, " client and ", lead.length, " wider market announcements"), [[clients, "Clients"], [lead, "M&A, trading and fundraising"]].map(([group, title]) => /*#__PURE__*/React.createElement("div", {
+    key: title
+  }, /*#__PURE__*/React.createElement("h3", null, title, " \xB7 Latest five"), latest(group).map(a => /*#__PURE__*/React.createElement(NewsLink, {
+    key: annId(a),
+    url: a.url
+  }, /*#__PURE__*/React.createElement("span", null, a.date_str, " \xB7 ", a.time), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, a.ticker || a.company), a.headline))), !group.length && /*#__PURE__*/React.createElement("p", null, "No matching announcements in the current feed.")))), failed && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, "Market refresh failed. Showing any previously loaded headlines."), payload && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, sources.filter(s => s.last_success && !bad(s)).length, " of ", sources.length, " sources checked", sources.some(bad) && " · Some results may be out of date"), sources.map(s => /*#__PURE__*/React.createElement("p", {
+    key: s.name
+  }, s.name, " \xB7 ", londonStamp(s.last_success), " ", bad(s) && " · " + (s.error || "Overdue")))), /*#__PURE__*/React.createElement("div", {
+    className: "int-filters"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    "aria-label": "Search market news",
+    placeholder: "Search market news",
+    value: query,
+    onChange: e => setQuery(e.target.value)
+  }), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "News source",
+    value: source,
+    onChange: e => setSource(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All sources"), [...new Set(items.map(a => a.source))].map(s => /*#__PURE__*/React.createElement("option", {
+    key: s
+  }, s)))), /*#__PURE__*/React.createElement("div", {
+    className: "int-filters"
+  }, ["All", ...topics].map(t => /*#__PURE__*/React.createElement(FilterPill, {
+    key: t,
+    label: t,
+    active: topic === t,
+    onClick: () => setTopic(t)
+  }))), visible.map(a => /*#__PURE__*/React.createElement(NewsLink, {
+    key: a.id,
+    url: a.url
+  }, /*#__PURE__*/React.createElement("span", null, a.published ? londonStamp(a.published) : "Undated"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, a.source, " \xB7 ", a.topic), a.headline))), !visible.length && !failed && /*#__PURE__*/React.createElement("div", {
+    className: "empty"
+  }, !payload || sources.some(s => !s.error && !s.last_success) ? "Checking market sources…" : "No matching headlines. Check the sources or change the filters."));
+}
+function HistoryView({
+  backendUrl,
+  refreshTick
+}) {
+  const [q, setQ] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [result, setResult] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      const params = new URLSearchParams({
+        q,
+        offset: String(offset)
+      });
+      if (start) params.set("start", start);
+      if (end) params.set("end", end);
+      try {
+        const r = await fetchWithTimeout(backendUrl + "/api/history?" + params, {}, 15000);
+        if (!r.ok) throw Error();
+        const j = await r.json();
+        if (active) {
+          setResult(j);
+          setFailed(false);
+        }
+      } catch (e) {
+        if (active) setFailed(true);
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [backendUrl, q, start, end, offset, refreshTick]);
+  const change = setter => e => {
+    setter(e.target.value);
+    setOffset(0);
+    setResult(null);
+  };
+  return /*#__PURE__*/React.createElement("section", {
+    className: "int-view"
+  }, /*#__PURE__*/React.createElement("h2", null, "Announcement history"), /*#__PURE__*/React.createElement("div", {
+    className: "int-meta"
+  }, "Collected headlines \xB7 Up to one year \xB7 London dates"), result?.storage === "sqlite" && /*#__PURE__*/React.createElement("p", null, "Local archive. On Render, history may reset on redeploy unless the file is on a persistent disk."), /*#__PURE__*/React.createElement("div", {
+    className: "int-filters"
+  }, /*#__PURE__*/React.createElement("input", {
+    "aria-label": "Search history",
+    type: "search",
+    maxLength: 120,
+    placeholder: "Company, ticker or headline",
+    value: q,
+    onChange: change(setQ)
+  }), /*#__PURE__*/React.createElement("label", null, "From ", /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: start,
+    onChange: change(setStart)
+  })), /*#__PURE__*/React.createElement("label", null, "To ", /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: end,
+    onChange: change(setEnd)
+  }))), failed ? /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, "Could not load the archive. Refresh to try again.") : start && end && start > end ? /*#__PURE__*/React.createElement("p", null, "Choose an end date on or after the start date.") : !result ? /*#__PURE__*/React.createElement("p", null, "Searching\u2026") : /*#__PURE__*/React.createElement(React.Fragment, null, result.rows.map((a, i) => /*#__PURE__*/React.createElement(NewsLink, {
+    key: i,
+    url: a.url
+  }, /*#__PURE__*/React.createElement("span", null, a.day, " \xB7 ", a.time), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, a.company, " \xB7 ", a.category), a.headline))), !result.rows.length && /*#__PURE__*/React.createElement("div", {
+    className: "empty"
+  }, "No matching announcements in the collected history."), /*#__PURE__*/React.createElement("div", {
+    className: "int-filters"
+  }, offset > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "toolbar-btn",
+    onClick: () => setOffset(offset - 100)
+  }, "Previous"), result.more && /*#__PURE__*/React.createElement("button", {
+    className: "toolbar-btn",
+    onClick: () => setOffset(offset + 100)
+  }, "Next 100"))));
+}
 function App() {
   // Restore saved preferences (null on first ever visit)
   const savedPrefs = useMemo(() => prefsStore.load(), []);
@@ -2951,6 +3174,9 @@ function App() {
   const [sortMode, setSortMode] = useState(() => savedPrefs?.sortMode ?? "relevance");
   const intervalRef = useRef(null);
   const [tab, setTab] = useState("feed");
+  const [coverage, setCoverage] = useState(null);
+  const queued = useRef(false),
+    initialised = useRef(false);
   const [excludedCats, setExcludedCats] = useState(() => savedPrefs?.excludedCats ? new Set(savedPrefs.excludedCats) : new Set());
   // Default-hidden categories this user has already been given. A category the server
   // adds to its defaults later is hidden once for them; anything they un-hid stays shown.
@@ -3133,6 +3359,15 @@ function App() {
         cache: "no-store",
         headers
       });
+      if (ctrl && ctrl.signal.aborted) return;
+      if (r.ok || r.status === 304) {
+        const state = r.headers?.get?.("X-Coverage");
+        if (state) setCoverage({
+          state,
+          last: r.headers.get("X-Last-Success"),
+          interval: Number(r.headers.get("X-Check-Interval") || 120)
+        });
+      }
       // 401 means the sign-in cookie has expired. It used to be treated like a network
       // failure, so the banner said the backend was unreachable and retried forever;
       // only a full reload recovered. Stop polling and ask the user to sign in.
@@ -3163,8 +3398,9 @@ function App() {
         return;
       }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      etagRef.current = r.headers.get("ETag") || null;
       const j = await r.json();
+      if (ctrl && ctrl.signal.aborted) return;
+      etagRef.current = r.headers.get("ETag") || null;
       setData(j);
       setStatus("connected");
       setLastRefresh(new Date());
@@ -3184,15 +3420,15 @@ function App() {
         }
       }
       const ids = (j.announcements || []).map(annId);
-      if (seenStore.size() === 0) {
-        seenStore.markAll(ids);
-        setNewIds(new Set());
-      } else {
+      if (initialised.current || seenStore.size() > 0) {
         const fresh = ids.filter(id => !seenStore.has(id));
-        seenStore.markAll(ids);
-        if (fresh.length > 0) setNewIds(new Set(fresh));
+        const current = new Set(ids);
+        setNewIds(prev => new Set([...prev, ...fresh].filter(id => current.has(id))));
       }
+      seenStore.markAll(ids);
+      initialised.current = true;
     } catch (e) {
+      if (abortRef.current !== ctrl) return;
       console.error(e);
       if (signedOutRef.current) return;
       failRef.current += 1;
@@ -3208,8 +3444,14 @@ function App() {
       }
     } finally {
       clearTimeout(killer);
-      abortRef.current = null;
-      inFlightRef.current = false;
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        inFlightRef.current = false;
+        if (queued.current) {
+          queued.current = false;
+          if (!signedOutRef.current) fetchRef.current(false, true);
+        }
+      }
     }
   }, [backendUrl]);
   // Kept in a ref so timers and listeners always call the current version.
@@ -3243,6 +3485,25 @@ function App() {
     fetchWatchlist();
     fetchRaMap();
   }, [fetchData, fetchWatchlist, fetchRaMap]);
+
+  // Push invalidations only. Normal conditional requests remain the recovery path.
+  useEffect(() => {
+    if (!autoRefresh || signedOut || typeof EventSource === "undefined") return;
+    const stream = new EventSource(backendUrl + "/api/events");
+    let timer;
+    stream.onmessage = event => {
+      if (event.data === "watchlist" || event.data === "sync") fetchWatchlist();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (inFlightRef.current) queued.current = true;else fetchRef.current(false, true);
+      }, 180);
+    };
+    return () => {
+      clearTimeout(timer);
+      stream.close();
+      queued.current = false;
+    };
+  }, [autoRefresh, signedOut, backendUrl, fetchWatchlist]);
 
   // Auto-refresh: one interval, always running, hidden tab or not. This is what keeps the
   // backend awake so there is nothing to recover from.
@@ -3865,6 +4126,12 @@ function App() {
     className: "toolbar-tab" + (tab === "feed" ? " active" : ""),
     onClick: () => setTab("feed")
   }, "Feed"), /*#__PURE__*/React.createElement("button", {
+    className: "toolbar-tab" + (tab === "markets" ? " active" : ""),
+    onClick: () => setTab("markets")
+  }, "Markets"), /*#__PURE__*/React.createElement("button", {
+    className: "toolbar-tab" + (tab === "history" ? " active" : ""),
+    onClick: () => setTab("history")
+  }, "History"), /*#__PURE__*/React.createElement("button", {
     className: "toolbar-tab" + (tab === "readacross" ? " active" : ""),
     onClick: () => setTab("readacross")
   }, "Read-across"), /*#__PURE__*/React.createElement("span", {
@@ -3873,7 +4140,7 @@ function App() {
     className: "toolbar-meta"
   }, /*#__PURE__*/React.createElement(StatusDot, {
     status: status
-  }), status === "connected" && lastRefresh ? `${data?.date || ''} · Updated ${lastRefresh.toLocaleTimeString("en-GB")}` : status), /*#__PURE__*/React.createElement("button", {
+  }), status === "connected" && lastRefresh ? `${data?.date || ''} · Polled ${lastRefresh.toLocaleTimeString("en-GB")}` : status), /*#__PURE__*/React.createElement("button", {
     className: "toolbar-btn primary",
     onClick: () => fetchData(false, false, {
       force: true
@@ -3916,7 +4183,7 @@ function App() {
     className: "toolbar-icon-btn",
     onClick: () => setDrawerOpen(true),
     title: "Filters"
-  }, "☰"), /*#__PURE__*/React.createElement("span", {
+  }, "\u2630"), /*#__PURE__*/React.createElement("span", {
     className: "brand"
   }, /*#__PURE__*/React.createElement("span", null, "h2"), "Radnor"), /*#__PURE__*/React.createElement("span", {
     className: "toolbar-spacer"
@@ -3930,12 +4197,18 @@ function App() {
     className: "toolbar-icon-btn",
     onClick: () => setMenuOpen(!menuOpen),
     title: "More"
-  }, "⋮")), /*#__PURE__*/React.createElement("div", {
+  }, "\u22EE")), /*#__PURE__*/React.createElement("div", {
     className: "mobile-tabbar"
   }, /*#__PURE__*/React.createElement("button", {
     className: "mobile-tab" + (tab === "feed" ? " active" : ""),
     onClick: () => setTab("feed")
   }, "Feed"), /*#__PURE__*/React.createElement("button", {
+    className: "mobile-tab" + (tab === "markets" ? " active" : ""),
+    onClick: () => setTab("markets")
+  }, "Markets"), /*#__PURE__*/React.createElement("button", {
+    className: "mobile-tab" + (tab === "history" ? " active" : ""),
+    onClick: () => setTab("history")
+  }, "History"), /*#__PURE__*/React.createElement("button", {
     className: "mobile-tab" + (tab === "readacross" ? " active" : ""),
     onClick: () => setTab("readacross")
   }, "Read-across"))), isMobile && menuOpen && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
@@ -3953,7 +4226,7 @@ function App() {
     }
   }, /*#__PURE__*/React.createElement("span", null, "Force refresh"), /*#__PURE__*/React.createElement("span", {
     className: "overflow-val"
-  }, "↻")), /*#__PURE__*/React.createElement("div", {
+  }, "\u21BB")), /*#__PURE__*/React.createElement("div", {
     className: "overflow-item",
     onClick: () => {
       setAutoRefresh(!autoRefresh);
@@ -4065,7 +4338,21 @@ function App() {
         paddingBottom: "78vh"
       } : {})
     }
-  }, tab === "readacross" && /*#__PURE__*/React.createElement(ReadAcrossView, {
+  }, signedOut && tab !== "feed" && /*#__PURE__*/React.createElement("div", {
+    className: "reconnect"
+  }, "Your sign-in has expired. ", /*#__PURE__*/React.createElement("a", {
+    href: "/login"
+  }, "Sign in again")), tab === "markets" && /*#__PURE__*/React.createElement(Markets, {
+    backendUrl: backendUrl,
+    refreshTick: lastRefresh,
+    announcements: allAnns,
+    watchlist: watchlist
+  }), tab === "history" && /*#__PURE__*/React.createElement(HistoryView, {
+    backendUrl: backendUrl,
+    refreshTick: lastRefresh
+  }), tab !== "history" && /*#__PURE__*/React.createElement(Coverage, {
+    info: coverage
+  }), tab === "readacross" && /*#__PURE__*/React.createElement(ReadAcrossView, {
     backendUrl: backendUrl,
     refreshTick: lastRefresh ? lastRefresh.getTime() : 0
   }), tab === "feed" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {

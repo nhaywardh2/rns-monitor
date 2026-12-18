@@ -263,6 +263,30 @@ async function main() {
       /Force refresh/.test(menu) && /Switch to (light|dark) mode/.test(menu) && /Options/.test(menu));
   }
 
+  {
+    const original = defaultServer();
+    const server = (url, opts) => {
+      if (url.includes("/api/market")) return res(200, {
+        sources: { boe: {name:"Bank of England",error:"HTTP 503"} },
+        stories: [{id:"test", source:"Bank of England", headline:"Bank Rate decision", topic:"Policy",
+          url:"https://www.bankofengland.co.uk/news", published:"2026-09-28T11:00:00+00:00"}]
+      });
+      if (url.includes("/api/history")) return res(200, {rows:[
+        {day:"2026-09-27", time:"16:00", company:"Example Ltd", headline:"Previous results"}
+      ], more:false, storage:"sqlite"});
+      return original(url, opts);
+    };
+    const {doc} = boot({server});
+    await wait(400);
+    btn(doc,"Markets").click(); await wait(250);
+    check("market link and stale-source warning", doc.querySelector(".int-view > a.int-story")?.href.includes("bankofengland")
+          && /Bank Rate decision/.test(text(doc)) && /out of date/.test(text(doc)));
+    btn(doc,"History").click(); await wait(550);
+    check("archive displays matches and local storage notice", /Previous results/.test(text(doc)) && /Local archive/.test(text(doc)));
+    btn(doc,"Feed").click(); await wait(200);
+    check("returning to the live feed retains the rows", doc.querySelectorAll(".row").length === 3);
+  }
+
   let failed = 0;
   for (const [name, ok] of results) { if (!ok) failed++; console.log((ok ? "  ok   " : "  FAIL ") + name); }
   console.log(`\n${results.length - failed}/${results.length} frontend checks passed`);
