@@ -27,6 +27,7 @@ import httpx
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -157,17 +158,17 @@ LOGIN_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>h2Radnor · Login</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fonts/plex.css">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:#0a0f0d;color:#e8ede9;font-family:'DM Sans',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center}
+body{background:#0a0f0d;color:#e8ede9;font-family:'IBM Plex Sans',Arial,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center}
 .login{background:#111a15;border:1px solid #1e2e24;border-radius:14px;padding:40px;width:100%;max-width:380px;margin:20px}
 h1{font-size:22px;font-weight:700;margin-bottom:6px;letter-spacing:-0.02em}
 h1 span{color:#3db86a}
 .sub{font-size:13px;color:#5a6e5f;margin-bottom:28px}
-input{width:100%;background:#0e1511;border:1px solid #1e2e24;border-radius:8px;padding:12px 16px;color:#e8ede9;font-family:'DM Sans',sans-serif;font-size:14px;outline:none;margin-bottom:16px}
+input{width:100%;background:#0e1511;border:1px solid #1e2e24;border-radius:8px;padding:12px 16px;color:#e8ede9;font-family:'IBM Plex Sans',Arial,sans-serif;font-size:14px;outline:none;margin-bottom:16px}
 input:focus{border-color:#2d4a36}
-button{width:100%;background:#3db86a;color:#0a0f0d;border:none;border-radius:8px;padding:12px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer}
+button{width:100%;background:#3db86a;color:#0a0f0d;border:none;border-radius:8px;padding:12px;font-family:'IBM Plex Sans',Arial,sans-serif;font-size:14px;font-weight:600;cursor:pointer}
 button:hover{background:#2a7d49}
 .err{color:#ef4444;font-size:12px;margin-bottom:12px}
 </style>
@@ -221,6 +222,7 @@ async def login(request: Request):
 # ── Serve Frontend ───────────────────────────────────────────────────────────
 
 STATIC_DIR = Path(__file__).parent / "static"
+app.mount("/fonts", StaticFiles(directory=STATIC_DIR / "fonts"), name="fonts")
 NO_CACHE = {"Cache-Control": "no-cache, must-revalidate"}
 
 # The frontend's version is a short hash of static/index.html. It is stamped into the
