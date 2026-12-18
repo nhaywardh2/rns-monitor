@@ -23,6 +23,7 @@
       --border-strong: #243036;
       --border-active: #2d4a36;
       --text-primary: #d4dcd6;
+      --feed-headline: #b1beba;
       --text-secondary: #7a8c80;
       --text-muted: #90a29a;
       --text-dim: #34423b;
@@ -81,6 +82,7 @@
       --border-strong: #b9c4bf;
       --border-active: #8cbf9f;
       --text-primary: #14201b;
+      --feed-headline: #3b4c47;
       --text-secondary: #4a5c53;
       --text-muted: #50645a;
       --text-dim: #9aa6a0;
@@ -209,8 +211,8 @@
     .feed-counts { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-family:var(--font-mono); font-size:12px; color:var(--text-muted); }
     .feed-counts span strong { color:var(--text-secondary); font-weight:500; }
 
-    /* A 1280px laptop can fit three cards alongside the filter rail. */
-    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap:4px; }
+    /* Auto uses one to three columns. The 32% floor avoids four narrow cards on wider monitors. */
+    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, max(356px, 32%)), 1fr)); gap:8px; }
     /* Cards in a row share one height (the grid default, stretch), so their bottoms line up.
        Aligning every card to the top instead left ragged rows whenever one headline ran to
        two or three lines. */
@@ -224,14 +226,14 @@
        column shrink below its content width instead of forcing the page wider. */
     @media (max-width: 880px) { .grid, .grid.cols-1, .grid.cols-2 { grid-template-columns:minmax(0, 1fr); } }
 
-    /* Announcement row — dense */
-    .row { background:var(--bg-card); border:1px solid var(--border); border-left:3px solid var(--border); cursor:pointer; transition:background-color 0.12s, border-color 0.12s; padding:5px 9px; min-width:0; }
+    /* Announcement row */
+    .row { background:var(--bg-card); border:1px solid transparent; border-left-width:3px; cursor:pointer; transition:background-color 0.12s, border-color 0.12s; padding:10px 12px; min-width:0; }
     .row:hover { background:var(--bg-card-hover); border-left-color:var(--accent-dim); }
     .row.expanded { background:var(--bg-card-active); border-color:var(--border-strong); border-left-color:var(--accent); }
-    .row.watchlist { border-left-color:var(--watchlist); background:var(--watchlist-bg); }
+    .row.watchlist { border-left-color:var(--watchlist); }
     .row.watchlist:hover { background:rgba(240,192,64,0.10); }
     /* Read-across rows: orange highlight, distinct from the gold of core watchlist rows */
-    .row.readacross { border-left-color:var(--readacross); background:var(--readacross-bg); }
+    .row.readacross { border-left-color:var(--readacross); }
     .row.readacross:hover { background:rgba(249,115,22,0.11); }
     /* Read rows: the CONTENT dims, not the whole row, so the gold/orange tier bar on the left
        keeps its full strength and a read watchlist item is still identifiable at a glance.
@@ -248,7 +250,6 @@
     .row:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
     .row-read-btn { background:transparent; border:none; color:var(--text-dim); cursor:pointer; font-size:10px; padding:0 2px; line-height:1; flex-shrink:0; transition:color 0.12s; }
     .row-read-btn:hover { color:var(--accent); }
-    .grid .row-read-btn {min-width:16px;}
     .row-ra-map { font-family:var(--font-mono); font-size:9px; color:var(--readacross); background:var(--readacross-bg); padding:0 4px; flex-shrink:0; }
     /* Keep controls reachable. Only the tags wrap when the card gets narrow. */
     .row-meta { display:flex; align-items:flex-start; gap:5px; margin-bottom:1px; font-size:10px; line-height:14px; }
@@ -270,8 +271,8 @@
     .row-spacer { flex:1; }
     .row-chevron { color:var(--text-dim); font-size:9px; transition:transform 0.15s; flex-shrink:0; }
     .row.expanded .row-chevron { transform:rotate(180deg); color:var(--accent); }
-    .row-company { min-width:0; font-size:13px; line-height:16px; color:var(--text-primary); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .row-headline { min-width:0; font-size:13px; color:var(--text-primary); line-height:17px; font-weight:400; word-wrap:break-word; overflow-wrap:anywhere; }
+    .row-company { min-width:0; font-size:14px; line-height:19px; color:var(--text-primary); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .row-headline { min-width:0; font-size:13px; color:var(--feed-headline); line-height:18px; font-weight:400; word-wrap:break-word; overflow-wrap:anywhere; }
     /* In multi-column layouts, cap closed headlines at two lines so one very long title
        cannot make its whole row deep. The full title shows on hover and when opened. A
        single column has no neighbours to keep level, so it shows headlines in full. */
@@ -456,29 +457,74 @@
     .history-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
     .compare-head time {white-space:nowrap;}
     .row.pinned .row-body {opacity:1;}
-    .feed-list .row-ticker {font-weight:600;}
     .view-strip .compare-grid {scrollbar-width:thin;}
     .row.pinned {outline:1px solid var(--accent);outline-offset:-1px;}
+    /* Keep the resting card to issuer and time, then headline. Full tags sit
+       below them, so expanding a release never moves either line upwards. */
+    .grid:not(.feed-list) .row-body {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) auto auto;
+      align-items:center;
+      column-gap:7px;
+    }
+    .grid .row-meta {display:contents;}
+    .grid:not(.feed-list) .row-company {grid-area:1 / 1; display:flex;align-items:baseline;gap:7px;}
+    .grid:not(.feed-list) .row-name {min-width:0;overflow:hidden;text-overflow:ellipsis;}
+    .grid:not(.feed-list) .row-stamp {grid-area:1 / 2;display:flex;flex-wrap:wrap;align-items:center;gap:4px;justify-content:flex-end;}
+    .grid:not(.feed-list) .row-meta-ctrl {grid-area:1 / 3;}
+    .grid:not(.feed-list) .row-headline {grid-area:2 / 1 / 3 / -1;margin-top:4px;}
+    .grid:not(.feed-list) .row-meta-tags {grid-area:3 / 1 / 4 / -1;line-height:16px;}
+    .grid:not(.feed-list) .with-tags .row-meta-tags {margin-top:7px;}
+    .grid:not(.feed-list) .row:not(.with-tags) .row-meta-tags > :not(.row-ra-map) {display:none;}
+    .grid:not(.feed-list) .row:not(.with-tags) .row-ra-map {margin-top:4px;}
+    .grid:not(.feed-list) .row:not(.with-tags) .row-age {display:none;}
+    .grid:not(.feed-list) .row.expanded .row-name {white-space:normal;overflow-wrap:anywhere;}
+    .grid:not(.feed-list) .row.expanded .row-stamp {max-width:100px;}
+    .grid .row-ticker {font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--text-muted);}
+    .grid .row-time {font-size:12px;font-weight:400;}
+    .grid .row-read-btn {color:var(--text-muted);opacity:.6;min-width:18px;min-height:18px;}
+    .grid .row-read-btn:hover,.grid .row-read-btn:focus-visible {color:var(--accent);opacity:1;}
+    .grid .row-chevron {display:none;}
+    .grid .row.expanded .row-chevron {display:inline-block;}
+    .grid .row:not(.with-tags) .row-ra-map {font-size:11px;font-weight:500;background:none;padding:0;}
+    .grid .row-tag,.grid .row-category {font-size:11px;font-weight:500;letter-spacing:0;text-transform:none;}
+    .grid .row-tag.row-day {font-size:10px;}
+    .grid .row.expanded .expand {margin-top:8px;}
+    .feed-list .row.expanded .expand {margin-top:0;}
+    .feed-list .row:not(.with-tags) .row-meta-tags > :not(.row-category):not(.row-ra-map),
+    .feed-list .row:not(.with-tags) .row-category.extra {display:none;}
+    .feed-list .row:not(.with-tags) .row-category {
+      color:var(--text-muted) !important;
+      background:transparent !important;
+      padding:0;
+    }
+    /* Keep pinning usable even with a long earlier-session date on a phone. */
+    @media (max-width:540px) {
+      .grid:not(.feed-list) .row-stamp {max-width:72px;}
+      .grid:not(.feed-list) .row.expanded .row-stamp {max-width:82px;}
+      .grid:not(.feed-list) .row-company {gap:4px;}
+      .grid:not(.feed-list) .row {padding:8px 10px;}
+    }
+
     .grid.feed-list {grid-template-columns:minmax(0,1fr);gap:0;border-top:1px solid var(--border);}
-    .feed-list .row {padding:0;border-width:0 0 1px 3px;}
+    .feed-list .row {padding:0;border-width:0 0 1px 3px;border-bottom-color:var(--border);}
     /* Leave room for time, relative age and ticker on one line. */
     .feed-list .row-body {
       display:grid;
       grid-template-columns:142px minmax(136px,1.1fr) minmax(175px,2.25fr) minmax(140px,1fr) auto;
       align-items:center;
-      gap:2px 8px;
-      padding:4px 8px;
+      gap:3px 8px;
+      padding:6px 10px;
       line-height:16px;
     }
-    .feed-list .row-meta {display:contents;}
-    .feed-list .row-company {grid-column:2;grid-row:1;white-space:normal;overflow-wrap:anywhere;margin:0;}
+    .feed-list .row-company {grid-column:2;grid-row:1;font-size:13px;white-space:normal;overflow-wrap:anywhere;margin:0;}
     .feed-list .row-headline {grid-column:3;grid-row:1;}
     .feed-list .row-meta-tags {grid-column:4;grid-row:1;gap:2px 4px;justify-content:flex-end;line-height:15px;}
     .feed-list .row-meta-ctrl {grid-column:5;grid-row:1;justify-content:flex-end;min-width:38px;}
     .feed-list .row-category {font-weight:500;font-size:11px;letter-spacing:0;text-transform:none;}
     .feed-list .row-time,.feed-list .row-ticker {font-size:11px;white-space:nowrap;}
     .feed-list .row-stamp {display:flex;flex-wrap:wrap;align-items:center;gap:1px 5px;grid-row:1;grid-column:1;}
-    .feed-list .row-read-btn {min-width:18px; min-height:18px;}
+
     .compare-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--text-secondary);font-size:12px;padding:3px 0 8px;}
     .compare-actions span {flex:1;min-width:150px;}
     .compare-actions button {padding:3px 8px;}
@@ -514,7 +560,6 @@
       .compare-card {max-height:30svh;}
       .grid .row-read-btn {min-width:24px;min-height:24px;}
       .grid .row-meta-ctrl {gap:3px;}
-      .grid:not(.feed-list) .row {padding:5px 8px;}
       .main {padding:6px 8px 48px;}
       .view-options button {padding:6px 14px;}
       .pin-toggle {padding:4px 8px;}
@@ -967,8 +1012,17 @@
       );
     }
 
+    // Remove only an exact, repeated ticker suffix. Keep the original issuer
+    // spelling and any other parenthetical text in the announcement.
+    function issuerLabel(company, ticker) {
+      const name = (company || "").trim();
+      if (!ticker) return name;
+      const suffix = "(" + ticker.trim().toUpperCase() + ")";
+      return name.toUpperCase().endsWith(suffix) ? name.slice(0, -suffix.length).trim() || name : name;
+    }
+
     function AnnouncementCard({ann, backendUrl, tier, isNew, isFocused, expandStyle, catColorFor,
-                               showRelative, raTargets, readVersion, onFocusRow, onOpenPanel, isPanelOpen, list, onPin, pinned, pinFull}) {
+                               showRelative, showFeedTags, raTargets, readVersion, onFocusRow, onOpenPanel, isPanelOpen, list, onPin, pinned, pinFull}) {
       const [expanded, setExpanded] = useState(false);
       const id = annId(ann);
       const [isRead, setIsRead] = useState(() => readStore.has(id));
@@ -994,21 +1048,17 @@
       const isWL = ann.is_watchlist;
       const isRA = tier === "read_across";
       const rowClasses = ["row"];
+      if (showFeedTags || (detached ? isPanelOpen : expanded)) rowClasses.push("with-tags");
       if(pinned) rowClasses.push("pinned");
       if (isWL) rowClasses.push(isRA ? "readacross" : "watchlist");
       if (expanded && !detached) rowClasses.push("expanded");
       if (isRead && !expanded) rowClasses.push("read");
       if (isNew) rowClasses.push("is-new");
       if (isFocused) rowClasses.push("focused");
-      const age = showRelative ? relativeAge(ann.time) : null;
-      const stamp=<>
-                <span className="row-new-dot" title="New since your last refresh"/>
-                {earlierDayLabel(ann.date_str) && (
-                  <span className="row-tag row-day" title={`Released ${ann.date_str}, before today`}>{earlierDayLabel(ann.date_str)}</span>
-                )}
-                <span className="row-time">{ann.time}{(age && !earlierDayLabel(ann.date_str)) ? ` · ${age}` : ""}</span>
-                {ann.ticker && <span className={"row-ticker" + (isWL ? (isRA ? " readacross" : " watchlist") : "")}>{ann.ticker}</span>}
-      </>;
+      const day = earlierDayLabel(ann.date_str);
+      const age = showRelative && !day ? relativeAge(ann.time) : null;
+      const ticker = ann.ticker && <span className="row-ticker">{ann.ticker}</span>;
+      const context = [ann.time, age, ann.category, ...(ann.tags || []), ann.source_feed].filter(Boolean).join(" · ");
 
       return (
         <div
@@ -1021,10 +1071,18 @@
           onKeyDown={(e) => { if (e.target===e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.stopPropagation(); e.preventDefault(); activate(); } }}
         >
           <div className="row-body" onClick={activate}>
-            {list && <div className="row-stamp">{stamp}</div>}
+            <div className="row-company" title={ann.company}>
+              <span className="row-name">{issuerLabel(ann.company, ann.ticker)}</span>
+              {!list && ticker}
+            </div>
+            <div className="row-stamp" title={context}>
+              <span className="row-new-dot" title="New since your last refresh"/>
+              {day && <span className="row-tag row-day" title={ann.date_str}>{day}</span>}
+              <span className="row-time">{ann.time}{age && <span className="row-age"> · {age}</span>}</span>
+              {list && ticker}
+            </div>
             <div className="row-meta">
               <div className="row-meta-tags">
-                {!list && stamp}
                 {tier === "core" && <span className="row-tag tier-core">CORE</span>}
                 {isRA && <span className="row-tag tier-ra">R/A</span>}
                 {isRA && raTargets && raTargets.length > 0 && (
@@ -1049,7 +1107,6 @@
                 </span>
               </div>
             </div>
-            <div className="row-company">{ann.company}</div>
             <div className="row-headline" title={ann.headline}>{ann.headline}</div>
           </div>
 
@@ -1168,12 +1225,13 @@
                 <Seg value={opts.columns} onChange={v=>setOpt("columns", v)}
                      options={[{v:"auto",l:"Auto"},{v:"1",l:"1 column"},{v:"2",l:"2 columns"}]}/>
                 <div className="opt-hint">Applies in Cards view. A single column keeps the relevance ranking in a clean
-                  top-to-bottom order. Auto fits as many columns as the window allows.</div>
+                  top-to-bottom order. Auto fits up to three columns.</div>
               </div>
 
               <div className="opt-group">
                 <div className="opt-label">Behaviour</div>
-                <OptRow label="Show relative time (07:05 · 22m)" on={opts.showRelative} onToggle={()=>setOpt("showRelative", !opts.showRelative)}/>
+                <OptRow label="Always show announcement tags" hint="Show category, source and extra labels on closed cards and list rows." on={opts.showFeedTags} onToggle={()=>setOpt("showFeedTags", !opts.showFeedTags)}/>
+                <OptRow label="Show relative time (07:05 · 22m)" hint="On simplified cards, hover over the time or open the release." on={opts.showRelative} onToggle={()=>setOpt("showRelative", !opts.showRelative)}/>
                 <OptRow label="Flag new items since last refresh" on={opts.flagNew} onToggle={()=>setOpt("flagNew", !opts.flagNew)}/>
                 <OptRow label="Show read-across target on rows" on={opts.showRaMap} onToggle={()=>setOpt("showRaMap", !opts.showRaMap)}/>
                 <OptRow label="Dim announcements once read" on={opts.dimRead} onToggle={()=>setOpt("dimRead", !opts.dimRead)}/>
@@ -1857,6 +1915,7 @@
       expandStyle: "inline",
       columns: "auto",
       feedView: "cards",
+      showFeedTags: false,
       showRelative: true,
       flagNew: true,
       showRaMap: true,
@@ -2888,6 +2947,7 @@
                             expandStyle={opts.expandStyle}
                             catColorFor={catColorFor}
                             showRelative={opts.showRelative}
+                            showFeedTags={opts.showFeedTags}
                             raTargets={opts.showRaMap && tier==="read_across" ? raMap[a.ticker] : null}
                             readVersion={readVersion}
                             onFocusRow={()=>setFocusedIdx(i)}

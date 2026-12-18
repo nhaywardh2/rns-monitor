@@ -331,6 +331,30 @@ async function main() {
     check("clear releases all comparison slots",!doc.querySelector(".compare-card"));
   }
 
+  {
+    const feed = [
+      ann({company:"BlackRock Latin American Inv Trust (BRLA)",ticker:"BRLA",headline:"Directorate change",category:"Board Change",source_feed:"PRN",url:"https://x/brla"}),
+      ann({company:"Thorpe (F.W.)",ticker:"TFW",headline:"Change of Auditor",url:"https://x/tfw"})
+    ];
+    const {doc}=boot({server:defaultServer({feed})});
+    await wait(400);
+    const row=doc.getElementById("row-https://x/brla");
+    check("cards show the ticker once alongside the issuer", row.querySelector(".row-name").textContent==="BlackRock Latin American Inv Trust"
+      && row.querySelector(".row-company .row-ticker").textContent==="BRLA" && row.textContent.split("BRLA").length===2);
+    check("issuer names retain non-ticker parentheses",doc.getElementById("row-https://x/tfw").querySelector(".row-name").textContent==="Thorpe (F.W.)");
+    check("closed card keeps secondary information in its time tooltip",
+      !row.classList.contains("with-tags") && row.querySelector(".row-stamp").title.includes("Board Change · PRN"));
+    row.querySelector(".row-body").click(); await wait(150);
+    check("open announcement shows category and source",row.classList.contains("with-tags") && row.querySelector(".row-source").textContent==="PRN");
+    btn(doc,"List").click(); await wait(150);
+    check("list moves the ticker to the time column without duplication", row.querySelector(".row-stamp .row-ticker") && row.querySelectorAll(".row-ticker").length===1);
+  }
+  {
+    const {doc}=boot({prefs:{options:{showFeedTags:true}}});
+    await wait(400);
+    check("saved full label preference applies to closed cards", doc.querySelectorAll(".row.with-tags:not(.expanded)").length===3);
+  }
+
   let failed = 0;
   for (const [name, ok] of results) { if (!ok) failed++; console.log((ok ? "  ok   " : "  FAIL ") + name); }
   console.log(`\n${results.length - failed}/${results.length} frontend checks passed`);
