@@ -365,6 +365,39 @@ async function main() {
     check("saved full label preference applies to closed cards", doc.querySelectorAll(".row.with-tags:not(.expanded)").length===3);
   }
 
+  {
+    const feed=[ann({company:"Coral Products",ticker:"CRU",category:"Results",
+      headline:"Final Results, AGM, CAW & Proposed Board Changes",tags:["Board Change","Results","Board Change"]})];
+    const {doc}=boot({server:defaultServer({feed}),prefs:{options:{showFeedTags:true}}});
+    await wait(400);
+    const grouped = () => {
+      const tags=doc.querySelector(".row.with-tags .row-summary .row-meta-tags");
+      return tags && tags.querySelector(".primary + .extra")?.textContent==="Board Change"
+        && tags.firstElementChild.textContent==="Results" && doc.querySelectorAll(".row-category").length===2;
+    };
+    check("card categories share one group and skip duplicates",grouped());
+    btn(doc,"List").click(); await wait(150);
+    check("list categories stay adjacent",grouped());
+  }
+  {
+    const {window,doc}=boot();
+    await wait(400);
+    const size=()=>doc.documentElement.style.fontSize;
+    check("default text size preserves the existing scale",size()==="100%");
+    doc.querySelector('button[aria-label="Options"]').click(); await wait(150);
+    for (const value of [90,110,120]) {
+      const button=btn(doc,value+"%");
+      button.click(); await wait(150);
+      check("text size changes to "+value+"%",size()===value+"%" && button.getAttribute("aria-pressed")==="true");
+    }
+    const saved=JSON.parse(window.localStorage.getItem("rns_prefs_v1"));
+    const reopened=boot({prefs:saved});
+    await wait(400);
+    check("saved size applies on reopening",reopened.doc.documentElement.style.fontSize==="120%");
+    btn(doc,"Reset all options").click(); await wait(150);
+    check("reset restores default text size",size()==="100%");
+  }
+
   let failed = 0;
   for (const [name, ok] of results) { if (!ok) failed++; console.log((ok ? "  ok   " : "  FAIL ") + name); }
   console.log(`\n${results.length - failed}/${results.length} frontend checks passed`);
